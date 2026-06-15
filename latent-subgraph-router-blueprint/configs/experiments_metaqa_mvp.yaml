@@ -34,12 +34,12 @@ graph_store:
   snapshot_name: metaqa_movie_kg
 
 vector_store:
-  provider: faiss
+  provider: faiss # Will move to Qdrant Later.
   collection: metaqa_subgraphs_minilm_rgcn_v1
 
 embedder:
   provider: sentence_transformers
-  model_name: sentence-transformers/all-MiniLM-L6-v2
+  model_name: sentence-transformers/all-MiniLM-L6-v2 # Must be clean adaptors so that we can easily change them later.
   model_revision: pinned-later
   normalize: true
   batch_size: 64
