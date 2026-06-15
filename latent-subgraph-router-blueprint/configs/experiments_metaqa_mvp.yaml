@@ -1,0 +1,122 @@
+project:
+  name: latent-subgraph-router
+  experiment_name: metaqa_mvp_v1
+  seed: 42
+  code_version: git:local-dev
+
+artifacts:
+  store:
+    provider: local
+    root: artifacts
+  registry:
+    provider: json
+    path: artifacts/registry/model_registry.json
+
+cache:
+  runtime:
+    provider: in_memory
+    ttl_seconds: 3600
+  offline:
+    enabled: true
+    policy: content_hash
+
+dataset:
+  provider: metaqa
+  version: v1
+  path: data/raw/metaqa
+
+normalization:
+  entity_policy: lowercase_trim_aliases
+  relation_policy: lowercase_trim
+
+graph_store:
+  provider: networkx
+  snapshot_name: metaqa_movie_kg
+
+vector_store:
+  provider: faiss
+  collection: metaqa_subgraphs_minilm_rgcn_v1
+
+embedder:
+  provider: sentence_transformers
+  model_name: sentence-transformers/all-MiniLM-L6-v2
+  model_revision: pinned-later
+  normalize: true
+  batch_size: 64
+
+partitioning:
+  registry_name: hybrid_fine_grained
+  enabled:
+    - relation_slice
+    - k_hop_ego
+    - louvain
+  k_hop_values: [1, 2]
+  boundary_hops: 1
+  min_edges: 1
+  max_edges: 2500
+  dedupe: true
+
+labeling:
+  strategy: gold_path_overlap
+  min_positive_coverage_classifier: 1.0
+  min_positive_coverage_contrastive: 0.8
+  compactness_alpha: 0.01
+  max_path_hops: 3
+
+graph_encoder:
+  provider: rgcn_gae
+  version_name: rgcn_gae_v1
+  embedding_dim: 128
+  epochs: 50
+  negative_samples_per_positive: 5
+  learning_rate: 0.001
+  batch_size: 4096
+
+subgraph_embedding:
+  pooling:
+    - mean_node
+    - max_node
+    - relation_histogram
+    - structural_features
+  normalize: true
+
+router:
+  provider: hybrid
+  top_k_default: 3
+  classifier:
+    enabled: true
+    hidden_dims: [512, 256]
+    dropout: 0.1
+    epochs: 20
+    learning_rate: 0.001
+  projector:
+    enabled: true
+    hidden_dims: [512, 256]
+    loss: contrastive_cosine
+    epochs: 20
+    learning_rate: 0.001
+  weights:
+    classifier: 0.55
+    projector: 0.30
+    entity_hint: 0.10
+    relation_hint: 0.05
+  fallback:
+    enabled: true
+    min_top_score: 0.35
+    fallback_strategy: seed_k_hop
+
+answerer:
+  provider: no_llm
+  include_evidence: true
+
+evaluation:
+  metrics:
+    - routing_top1_accuracy
+    - routing_top3_accuracy
+    - gold_path_coverage_at_3
+    - average_retrieved_edges
+    - compression_ratio_vs_full_khop
+    - qa_exact_match
+    - qa_f1
+    - p50_latency_ms
+    - p95_latency_ms
