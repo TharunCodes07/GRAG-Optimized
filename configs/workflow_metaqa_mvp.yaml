@@ -1,0 +1,62 @@
+workflow:
+  name: metaqa_router_mvp
+  description: Full local MVP workflow with deterministic artifact reuse.
+  steps:
+    - id: ingest
+      uses: ingest_dataset
+      cache_policy: content_hash
+      outputs: [normalized_triples, questions, graph_snapshot]
+
+    - id: partition
+      uses: build_subgraph_registry
+      depends_on: [ingest]
+      cache_policy: content_hash
+      outputs: [subgraph_registry]
+
+    - id: label
+      uses: build_gold_labels
+      depends_on: [ingest, partition]
+      cache_policy: content_hash
+      outputs: [router_records]
+
+    - id: encode_questions
+      uses: encode_questions
+      depends_on: [ingest]
+      cache_policy: content_hash
+      outputs: [question_embeddings]
+
+    - id: train_graph_encoder
+      uses: train_graph_encoder
+      depends_on: [ingest]
+      cache_policy: code_and_data_hash
+      outputs: [node_embeddings]
+
+    - id: encode_subgraphs
+      uses: encode_subgraphs
+      depends_on: [partition, train_graph_encoder]
+      cache_policy: content_hash
+      outputs: [subgraph_embeddings]
+
+    - id: build_vector_index
+      uses: build_vector_index
+      depends_on: [encode_subgraphs]
+      cache_policy: content_hash
+      outputs: [vector_index]
+
+    - id: train_router
+      uses: train_router
+      depends_on: [label, encode_questions, encode_subgraphs]
+      cache_policy: code_and_data_hash
+      outputs: [router_model]
+
+    - id: evaluate
+      uses: evaluate_router
+      depends_on: [train_router, build_vector_index]
+      cache_policy: never
+      outputs: [evaluation_report]
+
+    - id: publish
+      uses: publish_model
+      depends_on: [evaluate]
+      cache_policy: never
+      outputs: [published_model_version]

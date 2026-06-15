@@ -1,0 +1,59 @@
+project:
+  name: latent-subgraph-router
+  environment: local
+  seed: 42
+
+artifacts:
+  store:
+    provider: local
+    root: artifacts
+  registry:
+    provider: json
+    path: artifacts/registry/model_registry.json
+
+cache:
+  provider: in_memory #Must able to move things to something like valkey later
+  ttl_seconds: 3600
+
+dataset:
+  provider: metaqa
+  version: v1
+  path: data/raw/metaqa
+
+graph_store:
+  provider: networkx #Must be able to move to Neo4j later
+  snapshot_name: metaqa_movie_kg
+
+vector_store:
+  provider: faiss # Will move to Qdrant Later.
+  collection: metaqa_subgraphs_local
+
+embedder:
+  provider: sentence_transformers
+  model_name: sentence-transformers/all-MiniLM-L6-v2 # Must be clean adaptors so that we can easily change them later.
+  model_revision: pinned-later
+  normalize: true
+
+partitioning:
+  enabled:
+    - relation_slice
+    - k_hop_ego
+    - louvain
+  boundary_hops: 1
+  dedupe: true
+
+router:
+  provider: hybrid
+  top_k_default: 3
+  classifier_weight: 0.55
+  projector_weight: 0.30
+  entity_hint_weight: 0.10
+  relation_hint_weight: 0.05
+  fallback:
+    enabled: true
+    min_top_score: 0.35
+    strategy: seed_k_hop
+
+answerer:
+  provider: no_llm
+  include_evidence: true
