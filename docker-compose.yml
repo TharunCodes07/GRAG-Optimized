@@ -1,4 +1,15 @@
 services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+    depends_on:
+      - neo4j
+      - qdrant
+      - redis
+
   neo4j:
     image: neo4j:latest
     environment:

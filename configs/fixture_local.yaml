@@ -1,0 +1,58 @@
+project:
+  name: latent-subgraph-router
+  environment: fixture
+  seed: 42
+
+artifacts:
+  store:
+    provider: local
+    root: artifacts
+  registry:
+    provider: json
+    path: artifacts/registry/model_registry.json
+
+cache:
+  provider: in_memory
+  ttl_seconds: 3600
+
+dataset:
+  provider: fixture
+  version: v1
+
+graph_store:
+  provider: networkx
+  snapshot_name: fixture_graph
+
+vector_store:
+  provider: in_memory
+  collection: fixture_subgraphs
+
+embedder:
+  provider: hashing
+  dimension: 64
+  normalize: true
+
+partitioning:
+  enabled:
+    - relation_slice
+    - k_hop_ego
+    - louvain
+  k_hop_values: [1, 2]
+  boundary_hops: 1
+  min_edges: 1
+  max_edges: 2500
+  dedupe: true
+
+labeling:
+  strategy: gold_path_overlap
+  min_positive_coverage_classifier: 1.0
+  compactness_alpha: 0.01
+  max_path_hops: 3
+
+router:
+  provider: rule_based
+  top_k_default: 3
+
+answerer:
+  provider: no_llm
+  include_evidence: true
