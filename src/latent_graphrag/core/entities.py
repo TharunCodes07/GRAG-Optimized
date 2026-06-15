@@ -15,6 +15,9 @@ class KnowledgeTriple:
     def edge_id(self) -> str:
         return f"{self.subject}::{self.relation}::{self.object}"
 
+    def as_tuple(self) -> tuple[str, str, str]:
+        return (self.subject, self.relation, self.object)
+
 
 @dataclass(frozen=True)
 class QuestionExample:
@@ -72,3 +75,17 @@ class AnswerEvidence:
     triples: list[KnowledgeTriple]
     subgraph_ids: list[str]
     confidence: float
+
+
+@dataclass(frozen=True)
+class VectorPoint:
+    id: str
+    vector: list[float]
+    payload: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class VectorHit:
+    id: str
+    score: float
+    payload: dict[str, Any] = field(default_factory=dict)

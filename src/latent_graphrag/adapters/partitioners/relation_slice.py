@@ -1,15 +1,10 @@
 from __future__ import annotations
 
-import hashlib
 from collections import defaultdict
 from typing import Iterable
 
 from latent_graphrag.core.entities import GraphSnapshot, SubgraphRef
-
-
-def _stable_hash(values: list[str]) -> str:
-    joined = "\n".join(sorted(values))
-    return hashlib.sha256(joined.encode("utf-8")).hexdigest()[:16]
+from latent_graphrag.support.hashing import edge_set_hash, slugify
 
 
 class RelationSlicePartitioner:
@@ -23,11 +18,18 @@ class RelationSlicePartitioner:
         for relation, triples in by_relation.items():
             edge_ids = [t.edge_id for t in triples]
             nodes = sorted({x for t in triples for x in (t.subject, t.object)})
-            sg_id = f"sg_rel_{relation}_{_stable_hash(edge_ids)}"
+            sg_id = f"sg_rel_{slugify(relation)}_{edge_set_hash(edge_ids)}"
             yield SubgraphRef(
                 id=sg_id,
                 type="relation_slice",
                 node_ids=nodes,
                 edge_ids=edge_ids,
-                metadata={"relation": relation, "graph_snapshot_id": graph.id},
+                metadata={
+                    "relation": relation,
+                    "relations": [relation],
+                    "graph_snapshot_id": graph.id,
+                    "node_count": len(nodes),
+                    "edge_count": len(edge_ids),
+                    "edge_hash": edge_set_hash(edge_ids),
+                },
             )
