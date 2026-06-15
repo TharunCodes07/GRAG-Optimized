@@ -21,6 +21,8 @@ class SentenceTransformerEmbedder:
         return int(model.get_sentence_embedding_dimension())
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        if not texts:
+            return []
         model = self._load_model()
         vectors = model.encode(list(texts), normalize_embeddings=self.normalize)
         return [list(map(float, vector)) for vector in vectors]

@@ -24,3 +24,11 @@ class RouterModelNotLoadedError(LatentGraphRagError):
 
 class ProviderUnavailableError(LatentGraphRagError):
     pass
+
+
+class ProviderConfigurationError(LatentGraphRagError):
+    pass
+
+
+class ProviderRequestError(LatentGraphRagError):
+    pass

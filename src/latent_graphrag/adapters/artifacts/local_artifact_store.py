@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +55,43 @@ class LocalArtifactStore:
 
     def read_json(self, manifest: ArtifactManifest) -> Any:
         return json.loads(Path(manifest.path).read_text(encoding="utf-8"))
+
+    def write_bytes(
+        self,
+        artifact_type: str,
+        name: str,
+        payload: bytes,
+        metadata: dict[str, Any] | None = None,
+    ) -> ArtifactManifest:
+        content_hash = hashlib.sha256(payload).hexdigest()
+        artifact_dir = self._artifact_dir(artifact_type, name, content_hash)
+        artifact_dir.mkdir(parents=True, exist_ok=True)
+
+        payload_path = artifact_dir / "data.bin"
+        tmp_path = artifact_dir / "data.bin.tmp"
+        tmp_path.write_bytes(payload)
+        tmp_path.replace(payload_path)
+
+        artifact_id = f"{artifact_type}/{name}/v1+{content_hash[:8]}"
+        manifest = ArtifactManifest(
+            artifact_id=artifact_id,
+            artifact_type=artifact_type,
+            version="v1",
+            path=str(payload_path),
+            code_version=self.code_version,
+            content_hash=content_hash,
+            config_hash=(metadata or {}).get("config_hash", ""),
+            depends_on=[VersionRef(**d) for d in (metadata or {}).get("depends_on", [])],
+            provider=(metadata or {}).get("provider"),
+            params=(metadata or {}).get("params", {}),
+            metrics=(metadata or {}).get("metrics", {}),
+            metadata=metadata or {},
+        )
+        (artifact_dir / "manifest.json").write_text(json.dumps(manifest.to_dict(), indent=2, sort_keys=True), encoding="utf-8")
+        return manifest
+
+    def read_bytes(self, manifest: ArtifactManifest) -> bytes:
+        return Path(manifest.path).read_bytes()
 
     def find_by_signature(self, signature: str) -> ArtifactManifest | None:
         # Minimal skeleton. Production should maintain a signature index.

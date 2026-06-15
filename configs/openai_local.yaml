@@ -1,0 +1,52 @@
+project:
+  name: latent-subgraph-router
+  environment: openai-local
+  seed: 42
+
+artifacts:
+  store:
+    provider: local
+    root: artifacts
+  registry:
+    provider: json
+    path: artifacts/registry/model_registry.json
+
+dataset:
+  provider: fixture
+  version: v1
+
+graph_store:
+  provider: networkx
+  snapshot_name: fixture_graph
+
+vector_store:
+  provider: in_memory
+  collection: fixture_openai_subgraphs
+
+embedder:
+  provider: openai
+  model_name: text-embedding-3-small
+  api_key_env: OPENAI_API_KEY
+  base_url: https://api.openai.com/v1
+
+partitioning:
+  enabled:
+    - relation_slice
+    - k_hop_ego
+    - louvain
+  k_hop_values: [1, 2]
+  boundary_hops: 1
+  dedupe: true
+
+router:
+  provider: hybrid
+  top_k_default: 3
+  weights:
+    rule_based: 0.70
+    vector: 0.30
+
+answerer:
+  provider: openai_responses
+  model_name: gpt-5-mini
+  api_key_env: OPENAI_API_KEY
+  base_url: https://api.openai.com/v1

@@ -52,6 +52,9 @@ labeling:
 router:
   provider: rule_based
   top_k_default: 3
+  classifier:
+    hidden_dims: [8]
+    epochs: 1000
 
 answerer:
   provider: no_llm

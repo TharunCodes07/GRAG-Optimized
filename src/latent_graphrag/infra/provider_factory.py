@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from typing import Any
 
@@ -33,19 +34,48 @@ def build_default_factory() -> ProviderFactory:
     from latent_graphrag.adapters.datasets.fixture import TinyFixtureDatasetAdapter
     from latent_graphrag.adapters.datasets.metaqa import MetaQADatasetAdapter
     from latent_graphrag.adapters.embeddings.hashing import HashingTextEmbedder
+    from latent_graphrag.adapters.embeddings.openai import OpenAICompatibleEmbedder
     from latent_graphrag.adapters.embeddings.sentence_transformers import SentenceTransformerEmbedder
     from latent_graphrag.adapters.graph_stores.networkx_store import NetworkXGraphStore
+    from latent_graphrag.adapters.graph_stores.neo4j_store import Neo4jGraphStore
     from latent_graphrag.adapters.llm.no_llm_answerer import NoLLMAnswerer
+    from latent_graphrag.adapters.llm.openai_responses_answerer import OpenAIResponsesAnswerer
     from latent_graphrag.adapters.registries.json_model_registry import JsonModelRegistry
     from latent_graphrag.adapters.vector_store.in_memory import InMemoryVectorStore
+    from latent_graphrag.adapters.vector_store.qdrant_store import QdrantVectorStore
 
     factory = ProviderFactory()
     factory.register("dataset", "fixture", lambda _cfg: TinyFixtureDatasetAdapter())
     factory.register("dataset", "metaqa", lambda cfg: MetaQADatasetAdapter(cfg.get("path", "data/raw/metaqa")))
     factory.register("graph_store", "networkx", lambda cfg: NetworkXGraphStore(cfg.get("snapshot_name", "local_graph")))
+    factory.register(
+        "graph_store",
+        "neo4j",
+        lambda cfg: Neo4jGraphStore(
+            uri=cfg.get("uri", "bolt://localhost:7687"),
+            username=cfg.get("username", os.getenv("NEO4J_USERNAME", "neo4j")),
+            password=cfg.get("password", os.getenv("NEO4J_PASSWORD", "password")),
+            database=cfg.get("database"),
+            snapshot_name=cfg.get("snapshot_name", "neo4j_graph"),
+        ),
+    )
     factory.register("vector_store", "in_memory", lambda _cfg: InMemoryVectorStore())
     factory.register("vector_store", "faiss", lambda _cfg: InMemoryVectorStore())
+    factory.register("vector_store", "qdrant", lambda cfg: QdrantVectorStore(cfg.get("url", "http://localhost:6333")))
     factory.register("embedder", "hashing", lambda cfg: HashingTextEmbedder(cfg.get("dimension", 64), cfg.get("normalize", True)))
+    factory.register(
+        "embedder",
+        "openai",
+        lambda cfg: OpenAICompatibleEmbedder(
+            model_name=cfg.get("model_name", "text-embedding-3-small"),
+            api_key=cfg.get("api_key"),
+            api_key_env=cfg.get("api_key_env", "OPENAI_API_KEY"),
+            base_url=cfg.get("base_url", "https://api.openai.com/v1"),
+            dimensions=cfg.get("dimensions"),
+            timeout_seconds=float(cfg.get("timeout_seconds", 60.0)),
+        ),
+    )
+    factory.register("embedder", "openai_compatible", lambda cfg: factory.create("embedder", {**cfg, "provider": "openai"}))
     factory.register(
         "embedder",
         "sentence_transformers",
@@ -56,6 +86,17 @@ def build_default_factory() -> ProviderFactory:
         ),
     )
     factory.register("answerer", "no_llm", lambda _cfg: NoLLMAnswerer())
+    factory.register(
+        "answerer",
+        "openai_responses",
+        lambda cfg: OpenAIResponsesAnswerer(
+            model_name=cfg.get("model_name", "gpt-5-mini"),
+            api_key=cfg.get("api_key"),
+            api_key_env=cfg.get("api_key_env", "OPENAI_API_KEY"),
+            base_url=cfg.get("base_url", "https://api.openai.com/v1"),
+            timeout_seconds=float(cfg.get("timeout_seconds", 60.0)),
+        ),
+    )
     factory.register("cache", "in_memory", lambda _cfg: InMemoryCache())
     factory.register("artifact_store", "local", lambda cfg: LocalArtifactStore(cfg.get("root", "artifacts")))
     factory.register("model_registry", "json", lambda cfg: JsonModelRegistry(cfg.get("path", "artifacts/registry/model_registry.json")))

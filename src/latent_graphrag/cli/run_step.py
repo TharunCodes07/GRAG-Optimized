@@ -5,15 +5,22 @@ import json
 from dataclasses import asdict
 
 from latent_graphrag.adapters.artifacts.local_artifact_store import LocalArtifactStore
+from latent_graphrag.adapters.registries.json_model_registry import JsonModelRegistry
+from latent_graphrag.application.embedding_service import SubgraphTextEmbeddingService
 from latent_graphrag.application.ingest_service import IngestService
 from latent_graphrag.application.label_service import GoldSubgraphLabelService
 from latent_graphrag.application.partition_service import PartitionService
+from latent_graphrag.application.router_training_service import (
+    QuestionEmbeddingService,
+    RouterEvaluationService,
+    RouterTrainingService,
+)
 from latent_graphrag.cli.common import load_yaml
 from latent_graphrag.infra.provider_factory import build_default_factory
 from latent_graphrag.infra.runtime import _partitioners_from_config
 
 
-SUPPORTED_STEPS = {"ingest", "partition", "label"}
+SUPPORTED_STEPS = {"ingest", "partition", "label", "encode_questions", "encode_subgraphs", "train_router", "evaluate"}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -28,7 +35,9 @@ def main(argv: list[str] | None = None) -> int:
     factory = build_default_factory()
     dataset = factory.create("dataset", config.get("dataset", {"provider": "fixture"}))
     graph_store = factory.create("graph_store", config.get("graph_store", {"provider": "networkx"}))
+    embedder = factory.create("embedder", config.get("embedder", {"provider": "hashing"}))
     artifact_store = LocalArtifactStore(config.get("artifacts", {}).get("store", {}).get("root", "artifacts"))
+    model_registry = JsonModelRegistry(config.get("artifacts", {}).get("registry", {}).get("path", "artifacts/registry/model_registry.json"))
 
     ingest = IngestService(dataset, graph_store).ingest()
     if args.step == "ingest":
@@ -55,7 +64,65 @@ def main(argv: list[str] | None = None) -> int:
         min_coverage=float(label_cfg.get("min_positive_coverage_classifier", 1.0)),
         compactness_alpha=float(label_cfg.get("compactness_alpha", 0.0)),
     ).build_records(ingest.questions, subgraphs, graph_store, max_hops=int(label_cfg.get("max_path_hops", 3)))
-    manifest = artifact_store.write_json("router_records", dataset.name, [asdict(record) for record in records])
+    if args.step == "label":
+        manifest = artifact_store.write_json("router_records", dataset.name, [asdict(record) for record in records])
+        print(json.dumps(manifest.to_dict(), indent=2, sort_keys=True))
+        return 0
+
+    question_embeddings = QuestionEmbeddingService(embedder, artifact_store).build(ingest.questions, dataset.name)
+    if args.step == "encode_questions":
+        print(json.dumps(question_embeddings.manifest.to_dict(), indent=2, sort_keys=True))
+        return 0
+
+    subgraph_embedding_manifest = artifact_store.write_json(
+        "subgraph_embeddings",
+        dataset.name,
+        [
+            {"subgraph_id": ref.id, "embedding": vector}
+            for ref, vector in zip(subgraphs, SubgraphTextEmbeddingService(embedder, ingest.triples).embed_subgraphs(subgraphs))
+        ],
+        metadata={"provider": embedder.name, "params": {"embedding_strategy": "subgraph_text"}},
+    )
+    if args.step == "encode_subgraphs":
+        print(json.dumps(subgraph_embedding_manifest.to_dict(), indent=2, sort_keys=True))
+        return 0
+
+    labels = {record.positive_subgraph_ids[0] for record in records if record.positive_subgraph_ids}
+    if not records or len(labels) < 2:
+        manifest = artifact_store.write_json(
+            "evaluation_reports",
+            dataset.name,
+            {
+                "skipped": True,
+                "reason": "Need at least two labeled subgraph classes to train classifier router.",
+                "record_count": len(records),
+                "class_count": len(labels),
+            },
+        )
+        print(json.dumps(manifest.to_dict(), indent=2, sort_keys=True))
+        return 0
+
+    router_cfg = config.get("router", {}).get("classifier", {})
+    trained = RouterTrainingService(artifact_store, model_registry).train_mlp_classifier(
+        records,
+        question_embeddings.vectors_by_question_id,
+        dataset.name,
+        hidden_layer_sizes=tuple(router_cfg.get("hidden_dims", [64])),
+        random_state=int(config.get("project", {}).get("seed", 42)),
+        max_iter=int(router_cfg.get("epochs", 100)),
+    )
+    if args.step == "train_router":
+        print(json.dumps(trained.manifest.to_dict(), indent=2, sort_keys=True))
+        return 0
+
+    manifest, _metrics = RouterEvaluationService(artifact_store).evaluate(
+        trained.router,
+        records,
+        question_embeddings.vectors_by_question_id,
+        subgraphs,
+        dataset.name,
+        top_k=int(config.get("router", {}).get("top_k_default", 3)),
+    )
     print(json.dumps(manifest.to_dict(), indent=2, sort_keys=True))
     return 0
 

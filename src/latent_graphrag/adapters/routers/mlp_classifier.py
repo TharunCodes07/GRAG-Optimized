@@ -35,6 +35,8 @@ class MLPClassifierRouter:
         if len(question_embeddings) != len(records):
             raise ValueError("question_embeddings and records must have the same length")
         labels = [record.positive_subgraph_ids[0] for record in records]
+        if len(set(labels)) < 2:
+            raise ValueError("MLPClassifierRouter requires at least two positive subgraph classes")
         model = MLPClassifier(
             hidden_layer_sizes=hidden_layer_sizes,
             random_state=random_state,

@@ -4,6 +4,7 @@ WORKDIR /app
 
 COPY pyproject.toml README.md ./
 COPY src ./src
+COPY configs ./configs
 
 RUN pip install --no-cache-dir .
 

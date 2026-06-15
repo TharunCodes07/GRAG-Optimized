@@ -3,12 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import yaml
+from latent_graphrag.infra.config_loader import load_config
 
 
 def load_yaml(path: str | Path) -> dict[str, Any]:
-    with Path(path).open("r", encoding="utf-8") as f:
-        value = yaml.safe_load(f) or {}
-    if not isinstance(value, dict):
-        raise ValueError(f"Expected mapping YAML in {path}")
-    return value
+    return load_config(path)

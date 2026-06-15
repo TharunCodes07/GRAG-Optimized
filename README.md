@@ -14,7 +14,10 @@ reference and should remain untouched.
 - Stage 4: gold label builder from explicit gold triples or graph-discovered shortest paths.
 - Stage 5: deterministic local embedder, rule-based router, and scikit-learn MLP classifier adapter.
 - Stage 6: local artifact manifests, model registry scaffold, cache decorators, and in-memory cache.
-- Stage 10 slice: FastAPI query, subgraph, and health endpoints for the local runtime.
+- Stage 8 slice: hybrid router combining rule/entity hints with vector similarity over embedded subgraphs.
+- Stage 9 slice: optional Neo4j and Qdrant adapters behind provider config.
+- Stage 10 slice: FastAPI query, subgraph, health, metrics, request IDs, and config loading.
+- OpenAI-compatible adapters for embeddings and grounded Responses API answers.
 
 Neo4j, Qdrant, R-GCN, and full benchmark training are intentionally left as later adapter gates. The current implementation proves the vertical slice first.
 
@@ -31,6 +34,7 @@ src/latent_graphrag/
   support/         hashing and text helpers
 configs/           fixture/local and MetaQA workflow configs
 tests/             staged MVP tests
+docs/              root implementation status
 ```
 
 ## Local Validation
@@ -48,6 +52,7 @@ PowerShell example:
 $env:PYTHONPATH = "src"
 python -m latent_graphrag.cli.dataset_stats --config configs/fixture_local.yaml
 python -m latent_graphrag.cli.run_step --workflow configs/workflow_metaqa_mvp.yaml --config configs/fixture_local.yaml --step ingest
+python -m latent_graphrag.cli.run_step --workflow configs/workflow_metaqa_mvp.yaml --config configs/fixture_local.yaml --step train_router
 python -m latent_graphrag.cli.run_workflow --workflow configs/workflow_metaqa_mvp.yaml --config configs/fixture_local.yaml
 ```
 
@@ -59,6 +64,14 @@ uvicorn latent_graphrag.api.main:app --reload
 
 From a source checkout, run the API after `python -m pip install -e .` or with
 `PYTHONPATH=src` set in the shell.
+
+Use a config file at runtime:
+
+```powershell
+$env:LATENT_GRAPHRAG_CONFIG = "configs/fixture_local.yaml"
+$env:PYTHONPATH = "src"
+uvicorn latent_graphrag.api.main:app --reload
+```
 
 Query:
 
@@ -93,3 +106,35 @@ Then run:
 ```bash
 python -m latent_graphrag.cli.dataset_stats --config configs/experiments_metaqa_mvp.yaml
 ```
+
+The official GitHub repo points to a Google Drive folder for the full data. The
+downloader/check command is:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m latent_graphrag.cli.download_metaqa --root data/raw/metaqa_full
+```
+
+If Google Drive returns 401, place the files manually and verify with:
+
+```powershell
+python -m latent_graphrag.cli.download_metaqa --root data/raw/metaqa_full --check-only
+```
+
+## OpenAI-Compatible Providers
+
+Set `OPENAI_API_KEY`, then use `configs/openai_local.yaml`:
+
+```powershell
+$env:OPENAI_API_KEY = "..."
+$env:LATENT_GRAPHRAG_CONFIG = "configs/openai_local.yaml"
+$env:PYTHONPATH = "src"
+uvicorn latent_graphrag.api.main:app --reload
+```
+
+The embedding adapter calls `/embeddings`; the answerer calls `/responses` and
+prompts the model to answer only from evidence triples.
+
+## Status
+
+See `docs/IMPLEMENTATION_STATUS.md` for implemented and remaining blueprint stages.
