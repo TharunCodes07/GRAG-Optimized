@@ -10,14 +10,24 @@ from latent_graphrag.support.hashing import edge_set_hash, slugify
 class KHopEgoPartitioner:
     name = "k_hop_ego"
 
-    def __init__(self, hops: int = 1, min_edges: int = 1, max_edges: int | None = None) -> None:
+    def __init__(
+        self,
+        hops: int = 1,
+        min_edges: int = 1,
+        max_edges: int | None = None,
+        seed_entities: Iterable[str] | None = None,
+    ) -> None:
         self.hops = hops
         self.min_edges = min_edges
         self.max_edges = max_edges
+        self.seed_entities = sorted(set(seed_entities)) if seed_entities is not None else None
 
     def partition(self, graph: GraphSnapshot) -> Iterable[SubgraphRef]:
         adjacency = _build_incident_adjacency(graph.triples)
-        for entity in sorted(adjacency):
+        entities = self.seed_entities or sorted(adjacency)
+        for entity in entities:
+            if entity not in adjacency:
+                continue
             node_ids, edge_ids = _collect_k_hop(entity, self.hops, adjacency)
             if len(edge_ids) < self.min_edges:
                 continue

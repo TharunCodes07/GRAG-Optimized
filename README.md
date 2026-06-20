@@ -56,6 +56,16 @@ python -m latent_graphrag.cli.run_step --workflow configs/workflow_metaqa_mvp.ya
 python -m latent_graphrag.cli.run_workflow --workflow configs/workflow_metaqa_mvp.yaml --config configs/fixture_local.yaml
 ```
 
+Run the capped MetaQA smoke workflow after placing the dataset under
+`data/raw/metaqa`:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m latent_graphrag.cli.download_metaqa --root data/raw/metaqa --check-only
+python -m latent_graphrag.cli.dataset_stats --config configs/metaqa_smoke.yaml
+python -m latent_graphrag.cli.run_workflow --workflow configs/workflow_metaqa_mvp.yaml --config configs/metaqa_smoke.yaml
+```
+
 ## Run API
 
 ```bash

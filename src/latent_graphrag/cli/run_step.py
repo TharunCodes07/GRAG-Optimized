@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import pickle
 from dataclasses import asdict
 
 from latent_graphrag.adapters.artifacts.local_artifact_store import LocalArtifactStore
 from latent_graphrag.adapters.registries.json_model_registry import JsonModelRegistry
+from latent_graphrag.adapters.routers.hybrid_router import HybridRouter
 from latent_graphrag.application.embedding_service import SubgraphTextEmbeddingService
 from latent_graphrag.application.ingest_service import IngestService
 from latent_graphrag.application.label_service import GoldSubgraphLabelService
@@ -15,6 +17,7 @@ from latent_graphrag.application.router_training_service import (
     RouterEvaluationService,
     RouterTrainingService,
 )
+from latent_graphrag.application.subgraph_embedding_service import SubgraphFeatureEmbeddingService
 from latent_graphrag.cli.common import load_yaml
 from latent_graphrag.infra.provider_factory import build_default_factory
 from latent_graphrag.infra.runtime import _partitioners_from_config
@@ -50,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     subgraphs = PartitionService(
-        _partitioners_from_config(config),
+        _partitioners_from_config(config, ingest.questions),
         dedupe=config.get("partitioning", {}).get("dedupe", True),
     ).partition(ingest.graph_snapshot)
     graph_store.save_subgraph_refs(subgraphs)
@@ -74,9 +77,10 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(question_embeddings.manifest.to_dict(), indent=2, sort_keys=True))
         return 0
 
+    graph_space_embeddings = SubgraphFeatureEmbeddingService(ingest.triples).embed_subgraphs(subgraphs)
     subgraph_embedding_manifest = artifact_store.write_json(
         "subgraph_embeddings",
-        dataset.name,
+        f"{dataset.name}_text",
         [
             {"subgraph_id": ref.id, "embedding": vector}
             for ref, vector in zip(subgraphs, SubgraphTextEmbeddingService(embedder, ingest.triples).embed_subgraphs(subgraphs))
@@ -84,7 +88,13 @@ def main(argv: list[str] | None = None) -> int:
         metadata={"provider": embedder.name, "params": {"embedding_strategy": "subgraph_text"}},
     )
     if args.step == "encode_subgraphs":
-        print(json.dumps(subgraph_embedding_manifest.to_dict(), indent=2, sort_keys=True))
+        graph_manifest = artifact_store.write_json(
+            "subgraph_embeddings",
+            f"{dataset.name}_graph_features",
+            [{"subgraph_id": subgraph_id, "embedding": vector} for subgraph_id, vector in graph_space_embeddings.items()],
+            metadata={"provider": "relation_structural_features", "params": {"embedding_strategy": "graph_features"}},
+        )
+        print(json.dumps({"text": subgraph_embedding_manifest.to_dict(), "graph": graph_manifest.to_dict()}, indent=2, sort_keys=True))
         return 0
 
     labels = {record.positive_subgraph_ids[0] for record in records if record.positive_subgraph_ids}
@@ -103,7 +113,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     router_cfg = config.get("router", {}).get("classifier", {})
-    trained = RouterTrainingService(artifact_store, model_registry).train_mlp_classifier(
+    trainer = RouterTrainingService(artifact_store, model_registry)
+    trained = trainer.train_mlp_classifier(
         records,
         question_embeddings.vectors_by_question_id,
         dataset.name,
@@ -112,7 +123,42 @@ def main(argv: list[str] | None = None) -> int:
         max_iter=int(router_cfg.get("epochs", 100)),
     )
     if args.step == "train_router":
-        print(json.dumps(trained.manifest.to_dict(), indent=2, sort_keys=True))
+        projector = trainer.train_embedding_projector(
+            records,
+            question_embeddings.vectors_by_question_id,
+            graph_space_embeddings,
+            dataset.name,
+        )
+        weights = config.get("router", {}).get("weights", {})
+        hybrid_router = HybridRouter(
+            [
+                (trained.router, float(weights.get("classifier", 0.55))),
+                (projector.router, float(weights.get("projector", 0.30))),
+            ]
+        )
+        hybrid_manifest = artifact_store.write_bytes(
+            "router_models",
+            f"{dataset.name}_hybrid_classifier_projector",
+            pickle.dumps(hybrid_router),
+            metadata={
+                "provider": hybrid_router.name,
+                "params": {
+                    "classifier_weight": float(weights.get("classifier", 0.55)),
+                    "projector_weight": float(weights.get("projector", 0.30)),
+                },
+            },
+        )
+        print(
+            json.dumps(
+                {
+                    "classifier": trained.manifest.to_dict(),
+                    "embedding_projector": projector.manifest.to_dict(),
+                    "hybrid": hybrid_manifest.to_dict(),
+                },
+                indent=2,
+                sort_keys=True,
+            )
+        )
         return 0
 
     manifest, _metrics = RouterEvaluationService(artifact_store).evaluate(

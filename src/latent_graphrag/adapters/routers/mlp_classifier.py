@@ -31,6 +31,7 @@ class MLPClassifierRouter:
         hidden_layer_sizes: tuple[int, ...] = (64,),
         random_state: int = 42,
         max_iter: int = 300,
+        solver: str = "lbfgs",
     ) -> "MLPClassifierRouter":
         if len(question_embeddings) != len(records):
             raise ValueError("question_embeddings and records must have the same length")
@@ -41,6 +42,7 @@ class MLPClassifierRouter:
             hidden_layer_sizes=hidden_layer_sizes,
             random_state=random_state,
             max_iter=max_iter,
+            solver=solver,
         )
         model.fit(list(question_embeddings), labels)
         return cls(model=model, labels=sorted(set(labels)))

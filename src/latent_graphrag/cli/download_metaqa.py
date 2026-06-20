@@ -18,7 +18,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     root = Path(args.root)
-    if not args.check_only and not (root / "kb.txt").exists():
+    if not args.check_only and not list(root.glob("**/kb.txt")):
         try:
             import gdown
         except ImportError:
@@ -48,17 +48,17 @@ def _stats(root: Path) -> dict:
     for split in ("train", "dev", "test"):
         questions.extend(adapter.questions(split))
     required = {
-        "kb": root / "kb.txt",
-        "one_hop_train": root / "1-hop" / "vanilla" / "qa_train.txt",
-        "two_hop_train": root / "2-hop" / "vanilla" / "qa_train.txt",
-        "three_hop_train": root / "3-hop" / "vanilla" / "qa_train.txt",
+        "kb": bool(list(root.glob("**/kb.txt"))),
+        "one_hop_train": bool(list(root.glob("**/1-hop/vanilla/qa_train.txt"))),
+        "two_hop_train": bool(list(root.glob("**/2-hop/vanilla/qa_train.txt"))),
+        "three_hop_train": bool(list(root.glob("**/3-hop/vanilla/qa_train.txt"))),
     }
     return {
         "ready": bool(triples and questions),
         "root": str(root),
         "triple_count": len(triples),
         "question_count": len(questions),
-        "required_files": {name: path.exists() for name, path in required.items()},
+        "required_files": required,
     }
 
 

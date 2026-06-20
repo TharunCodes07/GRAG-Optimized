@@ -1,0 +1,67 @@
+project:
+  name: latent-subgraph-router
+  experiment_name: metaqa_smoke_v1
+  seed: 42
+  code_version: git:local-dev
+
+artifacts:
+  store:
+    provider: local
+    root: artifacts
+  registry:
+    provider: json
+    path: artifacts/registry/model_registry.json
+
+dataset:
+  provider: metaqa
+  version: v1
+  path: data/raw/metaqa
+  component: vanilla
+  hop_counts: [1, 2, 3]
+  max_questions_per_split: 1000
+
+graph_store:
+  provider: networkx
+  snapshot_name: metaqa_movie_kg_smoke
+
+vector_store:
+  provider: faiss
+  collection: metaqa_smoke_subgraphs
+
+embedder:
+  provider: hashing
+  dimension: 128
+  normalize: true
+
+partitioning:
+  registry_name: metaqa_smoke_relation_ego
+  enabled:
+    - relation_slice
+    - k_hop_ego
+  k_hop_values: [1]
+  seed_entities_from_questions: true
+  boundary_hops: 0
+  min_edges: 1
+  max_edges: 2500
+  dedupe: true
+
+labeling:
+  strategy: gold_path_overlap
+  min_positive_coverage_classifier: 1.0
+  compactness_alpha: 0.01
+  max_path_hops: 3
+
+router:
+  provider: hybrid
+  top_k_default: 3
+  classifier:
+    enabled: true
+    hidden_dims: [128]
+    epochs: 200
+  weights:
+    rule_based: 0.70
+    vector: 0.30
+
+answerer:
+  provider: no_llm
+  include_evidence: true

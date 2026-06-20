@@ -38,15 +38,15 @@ def build_runtime(config: dict[str, Any] | None = None) -> RuntimeContainer:
     answerer = factory.create("answerer", cfg.get("answerer", {"provider": "no_llm"}))
 
     triples = list(dataset.triples())
+    questions = list(_questions(dataset))
     graph_store.upsert_triples(triples)
     snapshot = graph_store.snapshot()
-    partitioners = _partitioners_from_config(cfg)
+    partitioners = _partitioners_from_config(cfg, questions)
     subgraphs = PartitionService(partitioners, dedupe=cfg.get("partitioning", {}).get("dedupe", True)).partition(snapshot)
     graph_store.save_subgraph_refs(subgraphs)
 
     router = _router_from_config(cfg, subgraphs, snapshot.triples, embedder, vector_store)
     query_service = QueryService(embedder=embedder, router=router, graph_store=graph_store, answerer=answerer)
-    questions = list(_questions(dataset))
     return RuntimeContainer(query_service, graph_store, subgraphs, snapshot, questions)
 
 
@@ -62,7 +62,7 @@ def _questions(dataset: DatasetPort) -> list[QuestionExample]:
     return list(deduped.values())
 
 
-def _partitioners_from_config(config: dict[str, Any]):
+def _partitioners_from_config(config: dict[str, Any], questions: list[QuestionExample] | None = None):
     partitioning = config.get("partitioning", {})
     enabled = partitioning.get("enabled", ["relation_slice", "k_hop_ego"])
     partitioners = []
@@ -70,12 +70,16 @@ def _partitioners_from_config(config: dict[str, Any]):
     if "relation_slice" in enabled:
         partitioners.append(RelationSlicePartitioner())
     if "k_hop_ego" in enabled:
+        seed_entities = None
+        if partitioning.get("seed_entities_from_questions") and questions is not None:
+            seed_entities = [entity for question in questions for entity in question.topic_entities]
         for hops in partitioning.get("k_hop_values", [1]):
             partitioners.append(
                 KHopEgoPartitioner(
                     hops=int(hops),
                     min_edges=int(partitioning.get("min_edges", 1)),
                     max_edges=partitioning.get("max_edges"),
+                    seed_entities=seed_entities,
                 )
             )
     if "louvain" in enabled:

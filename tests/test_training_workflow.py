@@ -11,6 +11,7 @@ from latent_graphrag.application.router_training_service import (
     RouterEvaluationService,
     RouterTrainingService,
 )
+from latent_graphrag.application.subgraph_embedding_service import SubgraphFeatureEmbeddingService
 
 
 def test_router_training_service_persists_and_evaluates_classifier(tmp_path):
@@ -43,3 +44,20 @@ def test_router_training_service_persists_and_evaluates_classifier(tmp_path):
 
     assert trained.manifest.artifact_type == "router_models"
     assert metrics.routing_top3_accuracy >= 0.5
+
+    graph_embeddings = SubgraphFeatureEmbeddingService(triples).embed_subgraphs(subgraphs)
+    projector = RouterTrainingService(artifact_store).train_embedding_projector(
+        records,
+        embeddings.vectors_by_question_id,
+        graph_embeddings,
+        "fixture",
+    )
+    _projector_manifest, projector_metrics = RouterEvaluationService(artifact_store).evaluate(
+        projector.router,
+        records,
+        embeddings.vectors_by_question_id,
+        subgraphs,
+        "fixture_projector",
+    )
+    assert projector.manifest.artifact_id.startswith("router_models/fixture_embedding_projector")
+    assert projector_metrics.routing_top3_accuracy >= 0.5

@@ -3,6 +3,7 @@ from __future__ import annotations
 import pickle
 from dataclasses import dataclass
 
+from latent_graphrag.adapters.routers.embedding_projector import EmbeddingProjectorRouter
 from latent_graphrag.adapters.routers.mlp_classifier import MLPClassifierRouter
 from latent_graphrag.application.evaluation_service import EvaluationService, RoutingEvaluation
 from latent_graphrag.application.label_service import RouterTrainingRecord
@@ -72,6 +73,7 @@ class RouterTrainingService:
         hidden_layer_sizes: tuple[int, ...] = (64,),
         random_state: int = 42,
         max_iter: int = 300,
+        solver: str = "lbfgs",
     ) -> TrainedRouterArtifact:
         usable_records = [record for record in records if record.question_id in vectors_by_question_id]
         vectors = [vectors_by_question_id[record.question_id] for record in usable_records]
@@ -81,6 +83,7 @@ class RouterTrainingService:
             hidden_layer_sizes=hidden_layer_sizes,
             random_state=random_state,
             max_iter=max_iter,
+            solver=solver,
         )
         blob = pickle.dumps(router)
         manifest = self.artifact_store.write_bytes(
@@ -93,6 +96,7 @@ class RouterTrainingService:
                     "hidden_layer_sizes": list(hidden_layer_sizes),
                     "random_state": random_state,
                     "max_iter": max_iter,
+                    "solver": solver,
                     "record_count": len(usable_records),
                 },
                 "config_hash": stable_json_hash(
@@ -100,6 +104,38 @@ class RouterTrainingService:
                         "records": [record.question_id for record in usable_records],
                         "hidden_layer_sizes": hidden_layer_sizes,
                         "random_state": random_state,
+                        "solver": solver,
+                    }
+                ),
+            },
+        )
+        if self.model_registry is not None:
+            self.model_registry.register(manifest)
+        return TrainedRouterArtifact(manifest=manifest, router=router)
+
+    def train_embedding_projector(
+        self,
+        records: list[RouterTrainingRecord],
+        vectors_by_question_id: dict[str, list[float]],
+        subgraph_embeddings: dict[str, list[float]],
+        name: str,
+    ) -> TrainedRouterArtifact:
+        usable_records = [record for record in records if record.question_id in vectors_by_question_id]
+        vectors = [vectors_by_question_id[record.question_id] for record in usable_records]
+        router = EmbeddingProjectorRouter.train(vectors, usable_records, subgraph_embeddings)
+        blob = pickle.dumps(router)
+        manifest = self.artifact_store.write_bytes(
+            "router_models",
+            f"{name}_embedding_projector",
+            blob,
+            metadata={
+                "provider": router.name,
+                "params": {"record_count": len(usable_records), "subgraph_count": len(subgraph_embeddings)},
+                "config_hash": stable_json_hash(
+                    {
+                        "records": [record.question_id for record in usable_records],
+                        "subgraph_ids": sorted(subgraph_embeddings),
+                        "router": router.name,
                     }
                 ),
             },

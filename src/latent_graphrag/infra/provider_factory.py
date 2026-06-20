@@ -31,6 +31,7 @@ class ProviderFactory:
 def build_default_factory() -> ProviderFactory:
     from latent_graphrag.adapters.artifacts.local_artifact_store import LocalArtifactStore
     from latent_graphrag.adapters.cache.in_memory_cache import InMemoryCache
+    from latent_graphrag.adapters.cache.redis_cache import RedisCache
     from latent_graphrag.adapters.datasets.fixture import TinyFixtureDatasetAdapter
     from latent_graphrag.adapters.datasets.metaqa import MetaQADatasetAdapter
     from latent_graphrag.adapters.embeddings.hashing import HashingTextEmbedder
@@ -42,11 +43,21 @@ def build_default_factory() -> ProviderFactory:
     from latent_graphrag.adapters.llm.openai_responses_answerer import OpenAIResponsesAnswerer
     from latent_graphrag.adapters.registries.json_model_registry import JsonModelRegistry
     from latent_graphrag.adapters.vector_store.in_memory import InMemoryVectorStore
+    from latent_graphrag.adapters.vector_store.faiss_store import FaissVectorStore
     from latent_graphrag.adapters.vector_store.qdrant_store import QdrantVectorStore
 
     factory = ProviderFactory()
     factory.register("dataset", "fixture", lambda _cfg: TinyFixtureDatasetAdapter())
-    factory.register("dataset", "metaqa", lambda cfg: MetaQADatasetAdapter(cfg.get("path", "data/raw/metaqa")))
+    factory.register(
+        "dataset",
+        "metaqa",
+        lambda cfg: MetaQADatasetAdapter(
+            cfg.get("path", "data/raw/metaqa"),
+            component=cfg.get("component", "vanilla"),
+            hop_counts=cfg.get("hop_counts"),
+            max_questions_per_split=cfg.get("max_questions_per_split"),
+        ),
+    )
     factory.register("graph_store", "networkx", lambda cfg: NetworkXGraphStore(cfg.get("snapshot_name", "local_graph")))
     factory.register(
         "graph_store",
@@ -60,7 +71,7 @@ def build_default_factory() -> ProviderFactory:
         ),
     )
     factory.register("vector_store", "in_memory", lambda _cfg: InMemoryVectorStore())
-    factory.register("vector_store", "faiss", lambda _cfg: InMemoryVectorStore())
+    factory.register("vector_store", "faiss", lambda cfg: FaissVectorStore(cfg.get("root", "artifacts/vector_indexes")))
     factory.register("vector_store", "qdrant", lambda cfg: QdrantVectorStore(cfg.get("url", "http://localhost:6333")))
     factory.register("embedder", "hashing", lambda cfg: HashingTextEmbedder(cfg.get("dimension", 64), cfg.get("normalize", True)))
     factory.register(
@@ -98,6 +109,7 @@ def build_default_factory() -> ProviderFactory:
         ),
     )
     factory.register("cache", "in_memory", lambda _cfg: InMemoryCache())
+    factory.register("cache", "redis", lambda cfg: RedisCache(cfg.get("url", "redis://localhost:6379/0")))
     factory.register("artifact_store", "local", lambda cfg: LocalArtifactStore(cfg.get("root", "artifacts")))
     factory.register("model_registry", "json", lambda cfg: JsonModelRegistry(cfg.get("path", "artifacts/registry/model_registry.json")))
     return factory

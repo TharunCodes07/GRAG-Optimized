@@ -22,7 +22,9 @@ class NetworkXGraphStore:
     def __init__(self, snapshot_name: str = "local_graph") -> None:
         self.snapshot_name = snapshot_name
         self._graph = nx.MultiDiGraph()
+        self._simple_graph = nx.Graph()
         self._triples: dict[str, KnowledgeTriple] = {}
+        self._pair_to_edge_ids: dict[frozenset[str], list[str]] = {}
         self._subgraph_refs: dict[str, SubgraphRef] = {}
 
     def upsert_triples(self, triples: Iterable[KnowledgeTriple]) -> None:
@@ -30,6 +32,9 @@ class NetworkXGraphStore:
             self._triples[triple.edge_id] = triple
             self._graph.add_node(triple.subject)
             self._graph.add_node(triple.object)
+            self._simple_graph.add_edge(triple.subject, triple.object)
+            pair = frozenset((triple.subject, triple.object))
+            self._pair_to_edge_ids.setdefault(pair, []).append(triple.edge_id)
             self._graph.add_edge(
                 triple.subject,
                 triple.object,
@@ -85,6 +90,9 @@ class NetworkXGraphStore:
     def find_paths(self, source: str, target: str, max_hops: int) -> list[list[KnowledgeTriple]]:
         if source not in self._graph or target not in self._graph or max_hops < 1:
             return []
+        shortest = self._shortest_path(source, target, max_hops)
+        if shortest:
+            return [shortest]
 
         queue: deque[tuple[str, list[str], set[str]]] = deque([(source, [], {source})])
         paths: list[list[KnowledgeTriple]] = []
@@ -105,6 +113,21 @@ class NetworkXGraphStore:
                     queue.append((neighbor, next_path, {*visited, neighbor}))
 
         return sorted(paths, key=len)
+
+    def _shortest_path(self, source: str, target: str, max_hops: int) -> list[KnowledgeTriple]:
+        try:
+            node_path = nx.shortest_path(self._simple_graph, source, target)
+        except (nx.NetworkXNoPath, nx.NodeNotFound):
+            return []
+        if len(node_path) - 1 > max_hops:
+            return []
+        triples: list[KnowledgeTriple] = []
+        for left, right in zip(node_path, node_path[1:]):
+            edge_ids = self._pair_to_edge_ids.get(frozenset((left, right)), [])
+            if not edge_ids:
+                return []
+            triples.append(self._triples[edge_ids[0]])
+        return triples
 
     def _collect_k_hop(self, entity_id: str, hops: int) -> tuple[set[str], set[str]]:
         seen_nodes = {entity_id}
