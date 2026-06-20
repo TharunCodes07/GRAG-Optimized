@@ -37,6 +37,7 @@ def build_default_factory() -> ProviderFactory:
     from latent_graphrag.adapters.embeddings.hashing import HashingTextEmbedder
     from latent_graphrag.adapters.embeddings.openai import OpenAICompatibleEmbedder
     from latent_graphrag.adapters.embeddings.sentence_transformers import SentenceTransformerEmbedder
+    from latent_graphrag.adapters.graph_encoders.deterministic import DeterministicGraphEncoder
     from latent_graphrag.adapters.graph_stores.networkx_store import NetworkXGraphStore
     from latent_graphrag.adapters.graph_stores.neo4j_store import Neo4jGraphStore
     from latent_graphrag.adapters.llm.no_llm_answerer import NoLLMAnswerer
@@ -110,6 +111,29 @@ def build_default_factory() -> ProviderFactory:
     )
     factory.register("cache", "in_memory", lambda _cfg: InMemoryCache())
     factory.register("cache", "redis", lambda cfg: RedisCache(cfg.get("url", "redis://localhost:6379/0")))
+    factory.register("graph_encoder", "deterministic", lambda _cfg: DeterministicGraphEncoder())
+    factory.register("graph_encoder", "relation_features", lambda _cfg: DeterministicGraphEncoder())
+    factory.register("graph_encoder", "rgcn", _build_rgcn_graph_encoder)
+    factory.register("graph_encoder", "rgcn_gae", _build_rgcn_graph_encoder)
     factory.register("artifact_store", "local", lambda cfg: LocalArtifactStore(cfg.get("root", "artifacts")))
     factory.register("model_registry", "json", lambda cfg: JsonModelRegistry(cfg.get("path", "artifacts/registry/model_registry.json")))
     return factory
+
+
+def _build_rgcn_graph_encoder(cfg: dict[str, Any]):
+    from latent_graphrag.adapters.graph_encoders.rgcn import RGCNConfig, RGCNGraphEncoder
+
+    return RGCNGraphEncoder(
+        RGCNConfig(
+            embedding_dim=int(cfg.get("embedding_dim", 64)),
+            hidden_dim=int(cfg.get("hidden_dim", cfg.get("embedding_dim", 64))),
+            dropout=float(cfg.get("dropout", 0.1)),
+            epochs=int(cfg.get("epochs", 10)),
+            learning_rate=float(cfg.get("learning_rate", 1e-3)),
+            weight_decay=float(cfg.get("weight_decay", 0.0)),
+            negative_samples_per_positive=int(cfg.get("negative_samples_per_positive", 1)),
+            max_edges_per_epoch=cfg.get("max_edges_per_epoch", 50_000),
+            seed=int(cfg.get("seed", 42)),
+            device=cfg.get("device", "auto"),
+        )
+    )

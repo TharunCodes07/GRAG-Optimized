@@ -66,6 +66,20 @@ python -m latent_graphrag.cli.dataset_stats --config configs/metaqa_smoke.yaml
 python -m latent_graphrag.cli.run_workflow --workflow configs/workflow_metaqa_mvp.yaml --config configs/metaqa_smoke.yaml
 ```
 
+Train the R-GCN graph encoder on the fixture:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m latent_graphrag.cli.run_step --workflow configs/workflow_metaqa_mvp.yaml --config configs/fixture_rgcn.yaml --step train_graph_encoder
+```
+
+Switch between graph encoders with `graph_encoder.provider`:
+
+```yaml
+graph_encoder:
+  provider: deterministic # or rgcn
+```
+
 ## Run API
 
 ```bash
@@ -148,3 +162,5 @@ prompts the model to answer only from evidence triples.
 ## Status
 
 See `docs/IMPLEMENTATION_STATUS.md` for implemented and remaining blueprint stages.
+See `docs/RGCN_TRAINING.md` for model architecture, training commands,
+hyperparameters, artifacts, and experiment guidance.

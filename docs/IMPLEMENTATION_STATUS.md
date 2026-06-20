@@ -12,7 +12,7 @@ The blueprint folder remains a reference artifact.
 - Stage 4: gold label generation from explicit gold triples or graph path discovery.
 - Stage 5: question embeddings, MLP classifier router training, versioned router artifact, and evaluation report.
 - Stage 6: JSON/binary local artifact manifests, cache helpers, model registry, and ignored artifact layout.
-- Stage 7 partial: graph-space subgraph embeddings from relation histograms and structural features.
+- Stage 7: toggleable deterministic graph features or pure-PyTorch R-GCN + DistMult training, node embeddings, and pooled subgraph embeddings.
 - Stage 8 partial: embedding projector router plus hybrid classifier/projector reports.
 - Stage 9 partial: persistent local FAISS-compatible vector index, optional Neo4j graph store, Qdrant vector store, and Redis cache adapters.
 - Stage 10 partial: FastAPI query/subgraph/health/metrics endpoints, request IDs, config loading.
@@ -20,7 +20,7 @@ The blueprint folder remains a reference artifact.
 
 ## Remaining
 
-- R-GCN graph autoencoder. The current graph-space path is deterministic relation/structure features, not a trained R-GCN.
+- Larger measured R-GCN runs and hyperparameter selection beyond the fixture validation pipeline.
 - Larger MetaQA experiment configs without smoke caps, plus runtime/performance tuning for full-scale runs.
 - Persistent loaded-router serving from trained model manifests.
 - Cache-hit metrics and broader Redis integration tests.

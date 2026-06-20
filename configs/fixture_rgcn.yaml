@@ -1,0 +1,66 @@
+project:
+  name: latent-subgraph-router
+  environment: fixture-rgcn
+  seed: 42
+
+artifacts:
+  store:
+    provider: local
+    root: artifacts
+  registry:
+    provider: json
+    path: artifacts/registry/model_registry.json
+
+dataset:
+  provider: fixture
+  version: v1
+
+graph_store:
+  provider: networkx
+  snapshot_name: fixture_rgcn_graph
+
+vector_store:
+  provider: faiss
+  collection: fixture_rgcn_subgraphs
+
+embedder:
+  provider: hashing
+  dimension: 64
+  normalize: true
+
+partitioning:
+  enabled:
+    - relation_slice
+    - k_hop_ego
+  k_hop_values: [1, 2]
+  dedupe: true
+
+labeling:
+  min_positive_coverage_classifier: 1.0
+  compactness_alpha: 0.01
+  max_path_hops: 3
+
+graph_encoder:
+  provider: rgcn
+  embedding_dim: 16
+  hidden_dim: 16
+  dropout: 0.0
+  epochs: 25
+  learning_rate: 0.01
+  weight_decay: 0.0
+  negative_samples_per_positive: 2
+  max_edges_per_epoch: null
+  device: cpu
+
+router:
+  provider: hybrid
+  top_k_default: 3
+  classifier:
+    hidden_dims: [8]
+    epochs: 1000
+  weights:
+    classifier: 0.55
+    projector: 0.30
+
+answerer:
+  provider: no_llm

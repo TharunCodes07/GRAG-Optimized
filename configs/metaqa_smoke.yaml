@@ -51,6 +51,9 @@ labeling:
   compactness_alpha: 0.01
   max_path_hops: 3
 
+graph_encoder:
+  provider: deterministic
+
 router:
   provider: hybrid
   top_k_default: 3

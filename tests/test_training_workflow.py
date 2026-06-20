@@ -1,6 +1,7 @@
 from latent_graphrag.adapters.artifacts.local_artifact_store import LocalArtifactStore
 from latent_graphrag.adapters.datasets.fixture import TinyFixtureDatasetAdapter
 from latent_graphrag.adapters.embeddings.hashing import HashingTextEmbedder
+from latent_graphrag.adapters.graph_encoders.deterministic import DeterministicGraphEncoder
 from latent_graphrag.adapters.graph_stores.networkx_store import NetworkXGraphStore
 from latent_graphrag.adapters.partitioners.k_hop_ego import KHopEgoPartitioner
 from latent_graphrag.adapters.partitioners.relation_slice import RelationSlicePartitioner
@@ -11,7 +12,6 @@ from latent_graphrag.application.router_training_service import (
     RouterEvaluationService,
     RouterTrainingService,
 )
-from latent_graphrag.application.subgraph_embedding_service import SubgraphFeatureEmbeddingService
 
 
 def test_router_training_service_persists_and_evaluates_classifier(tmp_path):
@@ -20,7 +20,8 @@ def test_router_training_service_persists_and_evaluates_classifier(tmp_path):
     triples = list(dataset.triples())
     questions = list(dataset.questions("train"))
     store.upsert_triples(triples)
-    subgraphs = PartitionService([RelationSlicePartitioner(), KHopEgoPartitioner(hops=2)]).partition(store.snapshot())
+    graph = store.snapshot()
+    subgraphs = PartitionService([RelationSlicePartitioner(), KHopEgoPartitioner(hops=2)]).partition(graph)
     store.save_subgraph_refs(subgraphs)
     records = GoldSubgraphLabelService().build_records(questions, subgraphs, store)
     artifact_store = LocalArtifactStore(tmp_path)
@@ -45,7 +46,9 @@ def test_router_training_service_persists_and_evaluates_classifier(tmp_path):
     assert trained.manifest.artifact_type == "router_models"
     assert metrics.routing_top3_accuracy >= 0.5
 
-    graph_embeddings = SubgraphFeatureEmbeddingService(triples).embed_subgraphs(subgraphs)
+    graph_encoder = DeterministicGraphEncoder()
+    graph_encoder.fit(graph)
+    graph_embeddings = graph_encoder.encode_subgraphs(graph, subgraphs)
     projector = RouterTrainingService(artifact_store).train_embedding_projector(
         records,
         embeddings.vectors_by_question_id,

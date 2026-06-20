@@ -9,6 +9,7 @@ from latent_graphrag.adapters.artifacts.local_artifact_store import LocalArtifac
 from latent_graphrag.adapters.routers.hybrid_router import HybridRouter
 from latent_graphrag.adapters.registries.json_model_registry import JsonModelRegistry
 from latent_graphrag.application.embedding_service import SubgraphTextEmbeddingService
+from latent_graphrag.application.graph_encoder_service import GraphEncoderTrainingService
 from latent_graphrag.application.ingest_service import IngestService
 from latent_graphrag.application.label_service import GoldSubgraphLabelService
 from latent_graphrag.application.partition_service import PartitionService
@@ -17,7 +18,6 @@ from latent_graphrag.application.router_training_service import (
     RouterEvaluationService,
     RouterTrainingService,
 )
-from latent_graphrag.application.subgraph_embedding_service import SubgraphFeatureEmbeddingService
 from latent_graphrag.cli.common import load_yaml
 from latent_graphrag.infra.provider_factory import build_default_factory
 from latent_graphrag.infra.runtime import _partitioners_from_config
@@ -79,7 +79,20 @@ def main(argv: list[str] | None = None) -> int:
     }
     question_embeddings = QuestionEmbeddingService(embedder, artifact_store).build(ingest.questions, dataset.name)
     manifests["question_embeddings"] = question_embeddings.manifest
-    graph_space_embeddings = SubgraphFeatureEmbeddingService(ingest.triples).embed_subgraphs(subgraphs)
+    graph_encoder_cfg = {
+        **config.get("graph_encoder", {"provider": "deterministic"}),
+        "provider": config.get("graph_encoder", {}).get("provider", "deterministic"),
+        "seed": config.get("graph_encoder", {}).get("seed", config.get("project", {}).get("seed", 42)),
+    }
+    graph_encoder = factory.create("graph_encoder", graph_encoder_cfg)
+    graph_encoder_artifacts = GraphEncoderTrainingService(artifact_store).train_and_encode(
+        graph_encoder,
+        ingest.graph_snapshot,
+        subgraphs,
+        dataset.name,
+    )
+    graph_space_embeddings = graph_encoder_artifacts.subgraph_embeddings
+    manifests["graph_encoder_model"] = graph_encoder_artifacts.model_manifest
     manifests["subgraph_text_embeddings"] = artifact_store.write_json(
         "subgraph_embeddings",
         f"{dataset.name}_text",
@@ -89,12 +102,7 @@ def main(argv: list[str] | None = None) -> int:
         ],
         metadata={"provider": embedder.name, "params": {"embedding_strategy": "subgraph_text"}},
     )
-    manifests["subgraph_graph_embeddings"] = artifact_store.write_json(
-        "subgraph_embeddings",
-        f"{dataset.name}_graph_features",
-        [{"subgraph_id": subgraph_id, "embedding": vector} for subgraph_id, vector in graph_space_embeddings.items()],
-        metadata={"provider": "relation_structural_features", "params": {"embedding_strategy": "graph_features"}},
-    )
+    manifests["subgraph_graph_embeddings"] = graph_encoder_artifacts.subgraph_embeddings_manifest
 
     labels = {record.positive_subgraph_ids[0] for record in records if record.positive_subgraph_ids}
     if records and len(labels) >= 2:
