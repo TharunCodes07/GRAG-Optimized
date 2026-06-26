@@ -70,6 +70,8 @@ class CacheKeyBuilder:
         subgraph_registry_id: str,
         normalized_question: str,
         top_k: int,
+        topic_entities: list[str] | None = None,
+        filters: dict[str, Any] | None = None,
     ) -> str:
         payload = {
             "q": normalized_question,
@@ -78,6 +80,8 @@ class CacheKeyBuilder:
             "embedder": embedder_version,
             "graph": graph_snapshot_id,
             "registry": subgraph_registry_id,
+            "topic_entities": topic_entities or [],
+            "filters": filters or {},
         }
         return f"route:{stable_json_hash(payload)}"
 

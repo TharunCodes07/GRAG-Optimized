@@ -5,6 +5,7 @@ from latent_graphrag.adapters.graph_encoders.deterministic import DeterministicG
 from latent_graphrag.adapters.graph_stores.networkx_store import NetworkXGraphStore
 from latent_graphrag.adapters.partitioners.k_hop_ego import KHopEgoPartitioner
 from latent_graphrag.adapters.partitioners.relation_slice import RelationSlicePartitioner
+from latent_graphrag.adapters.routers.trainers import RidgeEmbeddingProjectorTrainer, SklearnMLPClassifierTrainer
 from latent_graphrag.application.label_service import GoldSubgraphLabelService
 from latent_graphrag.application.partition_service import PartitionService
 from latent_graphrag.application.router_training_service import (
@@ -31,8 +32,7 @@ def test_router_training_service_persists_and_evaluates_classifier(tmp_path):
         records,
         embeddings.vectors_by_question_id,
         "fixture",
-        hidden_layer_sizes=(8,),
-        max_iter=1000,
+        trainer=SklearnMLPClassifierTrainer(hidden_layer_sizes=(8,), max_iter=1000),
     )
     reloaded = RouterTrainingService(artifact_store).load_router(trained.manifest)
     _manifest, metrics = RouterEvaluationService(artifact_store).evaluate(
@@ -54,6 +54,7 @@ def test_router_training_service_persists_and_evaluates_classifier(tmp_path):
         embeddings.vectors_by_question_id,
         graph_embeddings,
         "fixture",
+        trainer=RidgeEmbeddingProjectorTrainer(),
     )
     _projector_manifest, projector_metrics = RouterEvaluationService(artifact_store).evaluate(
         projector.router,

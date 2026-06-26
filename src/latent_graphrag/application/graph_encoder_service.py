@@ -25,6 +25,7 @@ class GraphEncoderTrainingService:
         graph: GraphSnapshot,
         subgraphs: list[SubgraphRef],
         name: str,
+        depends_on: list[ArtifactManifest] | None = None,
     ) -> GraphEncoderArtifacts:
         metrics = encoder.fit(graph)
         model_manifest = self.artifact_store.write_bytes(
@@ -35,6 +36,7 @@ class GraphEncoderTrainingService:
                 "provider": encoder.name,
                 "metrics": metrics,
                 "params": {"encoder_version": encoder.version},
+                "depends_on": _version_refs(depends_on),
                 "config_hash": stable_json_hash(
                     {
                         "graph_snapshot_id": graph.id,
@@ -59,8 +61,16 @@ class GraphEncoderTrainingService:
                         "artifact_id": model_manifest.artifact_id,
                         "artifact_type": model_manifest.artifact_type,
                         "content_hash": model_manifest.content_hash,
-                    }
+                    },
+                    *_version_refs(depends_on),
                 ],
+                "config_hash": stable_json_hash(
+                    {
+                        "model": model_manifest.artifact_id,
+                        "subgraphs": [ref.id for ref in subgraphs],
+                        "encoder": encoder.version,
+                    }
+                ),
             },
         )
         return GraphEncoderArtifacts(
@@ -69,3 +79,14 @@ class GraphEncoderTrainingService:
             subgraph_embeddings=embeddings,
             metrics=metrics,
         )
+
+
+def _version_refs(manifests: list[ArtifactManifest] | None) -> list[dict[str, str | None]]:
+    return [
+        {
+            "artifact_id": manifest.artifact_id,
+            "artifact_type": manifest.artifact_type,
+            "content_hash": manifest.content_hash,
+        }
+        for manifest in (manifests or [])
+    ]

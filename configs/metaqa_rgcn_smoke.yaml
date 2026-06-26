@@ -72,6 +72,8 @@ router:
   weights:
     classifier: 0.55
     projector: 0.30
+    entity_hint: 0.10
+    relation_hint: 0.05
 
 answerer:
   provider: no_llm

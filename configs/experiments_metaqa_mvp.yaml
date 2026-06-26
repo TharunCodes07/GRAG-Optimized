@@ -40,7 +40,6 @@ vector_store:
 embedder:
   provider: sentence_transformers
   model_name: sentence-transformers/all-MiniLM-L6-v2 # Must be clean adaptors so that we can easily change them later.
-  model_revision: pinned-later
   normalize: true
   batch_size: 64
 

@@ -38,6 +38,14 @@ class JsonModelRegistry:
         raw["depends_on"] = [VersionRef(**d) for d in raw.get("depends_on", [])]
         return ArtifactManifest(**raw)
 
+    def get(self, artifact_id: str) -> ArtifactManifest | None:
+        data = self._load()
+        raw = data.get("models", {}).get(artifact_id)
+        if raw is None:
+            return None
+        raw["depends_on"] = [VersionRef(**d) for d in raw.get("depends_on", [])]
+        return ArtifactManifest(**raw)
+
     def promote(self, artifact_id: str, stage: str = "production") -> None:
         data = self._load()
         if artifact_id not in data["models"]:

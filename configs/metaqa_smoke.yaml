@@ -62,8 +62,10 @@ router:
     hidden_dims: [128]
     epochs: 200
   weights:
-    rule_based: 0.70
-    vector: 0.30
+    classifier: 0.55
+    projector: 0.30
+    entity_hint: 0.10
+    relation_hint: 0.05
 
 answerer:
   provider: no_llm

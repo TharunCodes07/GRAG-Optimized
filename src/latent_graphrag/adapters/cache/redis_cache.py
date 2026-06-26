@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import json
+import pickle
 from typing import Any
 
 from latent_graphrag.core.errors import ProviderConfigurationError
@@ -20,10 +20,10 @@ class RedisCache:
         value = self.client.get(key)
         if value is None:
             return None
-        return json.loads(value)
+        return pickle.loads(value)
 
     def set(self, key: str, value: Any, ttl_seconds: int | None = None) -> None:
-        payload = json.dumps(value, default=str)
+        payload = pickle.dumps(value)
         self.client.set(key, payload, ex=ttl_seconds)
 
     def delete(self, key: str) -> None:

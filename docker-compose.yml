@@ -5,7 +5,7 @@ services:
       - "8000:8000"
     environment:
       - PYTHONUNBUFFERED=1
-      - LATENT_GRAPHRAG_CONFIG=configs/fixture_local.yaml
+      - LATENT_GRAPHRAG_CONFIG=configs/product_docker.yaml
     depends_on:
       - neo4j
       - qdrant

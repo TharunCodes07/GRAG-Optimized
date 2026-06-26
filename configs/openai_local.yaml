@@ -39,11 +39,8 @@ partitioning:
   dedupe: true
 
 router:
-  provider: hybrid
+  provider: rule_based
   top_k_default: 3
-  weights:
-    rule_based: 0.70
-    vector: 0.30
 
 answerer:
   provider: openai_responses

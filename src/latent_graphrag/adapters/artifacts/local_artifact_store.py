@@ -93,6 +93,20 @@ class LocalArtifactStore:
     def read_bytes(self, manifest: ArtifactManifest) -> bytes:
         return Path(manifest.path).read_bytes()
 
+    def read_manifest(self, manifest_path: str | Path) -> ArtifactManifest:
+        data = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+        data["depends_on"] = [VersionRef(**d) for d in data.get("depends_on", [])]
+        return ArtifactManifest(**data)
+
+    def find_by_artifact_id(self, artifact_id: str) -> ArtifactManifest | None:
+        for manifest_path in self.root.glob("**/manifest.json"):
+            data = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if data.get("artifact_id") != artifact_id:
+                continue
+            data["depends_on"] = [VersionRef(**d) for d in data.get("depends_on", [])]
+            return ArtifactManifest(**data)
+        return None
+
     def find_by_signature(self, signature: str) -> ArtifactManifest | None:
         # Minimal skeleton. Production should maintain a signature index.
         for manifest_path in self.root.glob("**/manifest.json"):

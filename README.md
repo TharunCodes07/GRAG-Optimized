@@ -1,9 +1,15 @@
 # Latent Subgraph Router GraphRAG
 
 Implementation of the staged blueprint in `latent-subgraph-router-blueprint/`.
+The root project is the working codebase; the blueprint folder is kept as the
+design reference.
 
-The root project is the working codebase. The blueprint folder is kept as a
-reference and should remain untouched.
+## Read First
+
+- `docs/PROJECT_GUIDE.md`: project explanation, workflow, runtime flow, and diagrams.
+- `docs/ARCHITECTURE.md`: model block diagrams, trainable components, architecture, and how file changes affect the workflow.
+- `docs/IMPLEMENTATION_STATUS.md`: checkboxed done/left report and blueprint differences.
+- `docs/RGCN_TRAINING.md`: graph encoder, router training, artifacts, and experiment guidance.
 
 ## Implemented Stages
 
@@ -13,13 +19,16 @@ reference and should remain untouched.
 - Stage 3: relation-slice, k-hop ego, Louvain/community, boundary expansion, and edge-hash deduplication.
 - Stage 4: gold label builder from explicit gold triples or graph-discovered shortest paths.
 - Stage 5: deterministic local embedder, rule-based router, and scikit-learn MLP classifier adapter.
-- Stage 6: local artifact manifests, model registry scaffold, cache decorators, and in-memory cache.
-- Stage 8 slice: hybrid router combining rule/entity hints with vector similarity over embedded subgraphs.
-- Stage 9 slice: optional Neo4j and Qdrant adapters behind provider config.
-- Stage 10 slice: FastAPI query, subgraph, health, metrics, request IDs, and config loading.
+- Stage 6: local artifact manifests, model registry scaffold, cache decorators, in-memory cache, and Redis adapter.
+- Stage 7: deterministic graph encoder and R-GCN + DistMult graph encoder with subgraph embeddings.
+- Stage 8: hybrid router with trained classifier, embedding projector, entity hints, and relation hints.
+- Stage 9 slice: optional Neo4j, Qdrant, Redis, and Docker Compose product-mode config.
+- Stage 10 slice: FastAPI query, subgraph, health, simple metrics, request IDs, and config loading.
 - OpenAI-compatible adapters for embeddings and grounded Responses API answers.
 
-Neo4j, Qdrant, R-GCN, and full benchmark training are intentionally left as later adapter gates. The current implementation proves the vertical slice first.
+Full-scale Neo4j/Qdrant validation, complete observability, KQA Pro, and final
+benchmark reporting are intentionally left as later gates. The current
+implementation proves the vertical slice first.
 
 ## Project Layout
 
@@ -34,7 +43,7 @@ src/latent_graphrag/
   support/         hashing and text helpers
 configs/           fixture/local and MetaQA workflow configs
 tests/             staged MVP tests
-docs/              root implementation status
+docs/              project guide, implementation status, training notes
 ```
 
 ## Local Validation
@@ -100,17 +109,34 @@ uvicorn latent_graphrag.api.main:app --reload
 Query:
 
 ```bash
-curl -X POST http://127.0.0.1:8000/api/v1/query ^
-  -H "Content-Type: application/json" ^
+curl -X POST http://127.0.0.1:8000/api/v1/query \
+  -H "Content-Type: application/json" \
   -d "{\"question\":\"Who directed Titanic?\",\"top_k\":3}"
 ```
 
-Expected answer:
+Response shape:
 
 ```json
 {
   "answer": "James Cameron",
-  "evidence": [["Titanic", "directed_by", "James Cameron"]]
+  "confidence": 1.0,
+  "evidence": [["Titanic", "directed_by", "James Cameron"]],
+  "subgraphs": [
+    {
+      "id": "subgraph-id",
+      "score": 1.0,
+      "router": "rule_based",
+      "debug": {}
+    }
+  ],
+  "debug": {
+    "embedder": "hashing_text/v1",
+    "router": "rule_based_router/v1",
+    "graph_store": "networkx",
+    "answerer": "v1",
+    "latency_ms": 1.0,
+    "request_id": "req_..."
+  }
 }
 ```
 
@@ -161,6 +187,7 @@ prompts the model to answer only from evidence triples.
 
 ## Status
 
+See `docs/ARCHITECTURE.md` for trainable components and architecture.
 See `docs/IMPLEMENTATION_STATUS.md` for implemented and remaining blueprint stages.
 See `docs/RGCN_TRAINING.md` for model architecture, training commands,
 hyperparameters, artifacts, and experiment guidance.

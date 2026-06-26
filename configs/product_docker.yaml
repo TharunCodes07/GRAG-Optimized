@@ -1,0 +1,55 @@
+project:
+  name: latent-subgraph-router
+  environment: docker-product
+  seed: 42
+
+artifacts:
+  store:
+    provider: local
+    root: artifacts
+  registry:
+    provider: json
+    path: artifacts/registry/model_registry.json
+
+cache:
+  runtime:
+    provider: redis
+    url: redis://redis:6379/0
+    ttl_seconds: 3600
+
+dataset:
+  provider: fixture
+  version: v1
+
+graph_store:
+  provider: neo4j
+  uri: bolt://neo4j:7687
+  username: neo4j
+  password: password
+  snapshot_name: fixture_neo4j_graph
+
+vector_store:
+  provider: qdrant
+  url: http://qdrant:6333
+  collection: fixture_qdrant_subgraphs
+
+embedder:
+  provider: hashing
+  dimension: 64
+  normalize: true
+
+partitioning:
+  registry_name: fixture_product_registry
+  enabled:
+    - relation_slice
+    - k_hop_ego
+  k_hop_values: [1, 2]
+  dedupe: true
+
+router:
+  provider: vector_similarity
+  top_k_default: 3
+
+answerer:
+  provider: no_llm
+  include_evidence: true

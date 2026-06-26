@@ -1,15 +1,38 @@
 from __future__ import annotations
 
 import pickle
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Protocol
 
-from latent_graphrag.adapters.routers.embedding_projector import EmbeddingProjectorRouter
-from latent_graphrag.adapters.routers.mlp_classifier import MLPClassifierRouter
 from latent_graphrag.application.evaluation_service import EvaluationService, RoutingEvaluation
 from latent_graphrag.application.label_service import RouterTrainingRecord
 from latent_graphrag.core.entities import QuestionExample, RouteRequest, SubgraphRef
 from latent_graphrag.core.ports import ArtifactStorePort, ModelRegistryPort, RouterPort, TextEmbedderPort
 from latent_graphrag.core.versioning import ArtifactManifest, stable_json_hash
+
+
+class SupervisedRouterTrainerPort(Protocol):
+    name: str
+    params: dict[str, object]
+
+    def train(
+        self,
+        question_embeddings: Sequence[Sequence[float]],
+        records: Sequence[RouterTrainingRecord],
+    ) -> RouterPort: ...
+
+
+class GraphSpaceRouterTrainerPort(Protocol):
+    name: str
+    params: dict[str, object]
+
+    def train(
+        self,
+        question_embeddings: Sequence[Sequence[float]],
+        records: Sequence[RouterTrainingRecord],
+        subgraph_embeddings: dict[str, list[float]],
+    ) -> RouterPort: ...
 
 
 @dataclass(frozen=True)
@@ -29,7 +52,12 @@ class QuestionEmbeddingService:
         self.embedder = embedder
         self.artifact_store = artifact_store
 
-    def build(self, questions: list[QuestionExample], name: str) -> QuestionEmbeddingArtifact:
+    def build(
+        self,
+        questions: list[QuestionExample],
+        name: str,
+        depends_on: list[ArtifactManifest] | None = None,
+    ) -> QuestionEmbeddingArtifact:
         vectors = self.embedder.embed([question.question for question in questions])
         payload = [
             {
@@ -40,6 +68,14 @@ class QuestionEmbeddingService:
             }
             for question, vector in zip(questions, vectors)
         ]
+        question_signature = [
+            {
+                "id": question.id,
+                "split": question.split,
+                "question_hash": stable_json_hash(question.question),
+            }
+            for question in questions
+        ]
         manifest = self.artifact_store.write_json(
             "question_embeddings",
             name,
@@ -47,7 +83,13 @@ class QuestionEmbeddingService:
             metadata={
                 "provider": self.embedder.name,
                 "params": {"embedder_version": self.embedder.version},
-                "config_hash": stable_json_hash({"embedder": self.embedder.version, "questions": [q.id for q in questions]}),
+                "depends_on": _version_refs(depends_on),
+                "config_hash": stable_json_hash(
+                    {
+                        "embedder": self.embedder.version,
+                        "questions": question_signature,
+                    }
+                ),
             },
         )
         return QuestionEmbeddingArtifact(
@@ -70,48 +112,27 @@ class RouterTrainingService:
         records: list[RouterTrainingRecord],
         vectors_by_question_id: dict[str, list[float]],
         name: str,
-        hidden_layer_sizes: tuple[int, ...] = (64,),
-        random_state: int = 42,
-        max_iter: int = 300,
-        solver: str = "lbfgs",
+        trainer: SupervisedRouterTrainerPort,
+        depends_on: list[ArtifactManifest] | None = None,
     ) -> TrainedRouterArtifact:
         usable_records = [record for record in records if record.question_id in vectors_by_question_id]
         vectors = [vectors_by_question_id[record.question_id] for record in usable_records]
-        router = MLPClassifierRouter.train(
-            vectors,
-            usable_records,
-            hidden_layer_sizes=hidden_layer_sizes,
-            random_state=random_state,
-            max_iter=max_iter,
-            solver=solver,
-        )
-        blob = pickle.dumps(router)
-        manifest = self.artifact_store.write_bytes(
-            "router_models",
-            name,
-            blob,
-            metadata={
-                "provider": router.name,
-                "params": {
-                    "hidden_layer_sizes": list(hidden_layer_sizes),
-                    "random_state": random_state,
-                    "max_iter": max_iter,
-                    "solver": solver,
-                    "record_count": len(usable_records),
-                },
-                "config_hash": stable_json_hash(
-                    {
-                        "records": [record.question_id for record in usable_records],
-                        "hidden_layer_sizes": hidden_layer_sizes,
-                        "random_state": random_state,
-                        "solver": solver,
-                    }
-                ),
+        router = trainer.train(vectors, usable_records)
+        return self._persist_router(
+            router=router,
+            name=name,
+            trainer_name=trainer.name,
+            trainer_params={
+                **trainer.params,
+                "record_count": len(usable_records),
             },
+            signature_payload={
+                "records": _record_signature(usable_records),
+                "trainer": trainer.name,
+                "trainer_params": trainer.params,
+            },
+            depends_on=depends_on,
         )
-        if self.model_registry is not None:
-            self.model_registry.register(manifest)
-        return TrainedRouterArtifact(manifest=manifest, router=router)
 
     def train_embedding_projector(
         self,
@@ -119,33 +140,58 @@ class RouterTrainingService:
         vectors_by_question_id: dict[str, list[float]],
         subgraph_embeddings: dict[str, list[float]],
         name: str,
+        trainer: GraphSpaceRouterTrainerPort,
+        depends_on: list[ArtifactManifest] | None = None,
     ) -> TrainedRouterArtifact:
         usable_records = [record for record in records if record.question_id in vectors_by_question_id]
         vectors = [vectors_by_question_id[record.question_id] for record in usable_records]
-        router = EmbeddingProjectorRouter.train(vectors, usable_records, subgraph_embeddings)
+        router = trainer.train(vectors, usable_records, subgraph_embeddings)
+        return self._persist_router(
+            router=router,
+            name=f"{name}_embedding_projector",
+            trainer_name=trainer.name,
+            trainer_params={
+                **trainer.params,
+                "record_count": len(usable_records),
+                "subgraph_count": len(subgraph_embeddings),
+            },
+            signature_payload={
+                "records": _record_signature(usable_records),
+                "subgraph_ids": sorted(subgraph_embeddings),
+                "trainer": trainer.name,
+                "trainer_params": trainer.params,
+            },
+            depends_on=depends_on,
+        )
+
+    def load_router(self, manifest: ArtifactManifest) -> RouterPort:
+        return pickle.loads(self.artifact_store.read_bytes(manifest))
+
+    def _persist_router(
+        self,
+        router: RouterPort,
+        name: str,
+        trainer_name: str,
+        trainer_params: dict[str, object],
+        signature_payload: dict[str, object],
+        depends_on: list[ArtifactManifest] | None,
+    ) -> TrainedRouterArtifact:
         blob = pickle.dumps(router)
         manifest = self.artifact_store.write_bytes(
             "router_models",
-            f"{name}_embedding_projector",
+            name,
             blob,
             metadata={
                 "provider": router.name,
-                "params": {"record_count": len(usable_records), "subgraph_count": len(subgraph_embeddings)},
-                "config_hash": stable_json_hash(
-                    {
-                        "records": [record.question_id for record in usable_records],
-                        "subgraph_ids": sorted(subgraph_embeddings),
-                        "router": router.name,
-                    }
-                ),
+                "params": trainer_params,
+                "depends_on": _version_refs(depends_on),
+                "trainer": trainer_name,
+                "config_hash": stable_json_hash(signature_payload),
             },
         )
         if self.model_registry is not None:
             self.model_registry.register(manifest)
         return TrainedRouterArtifact(manifest=manifest, router=router)
-
-    def load_router(self, manifest: ArtifactManifest) -> RouterPort:
-        return pickle.loads(self.artifact_store.read_bytes(manifest))
 
 
 class RouterEvaluationService:
@@ -160,6 +206,7 @@ class RouterEvaluationService:
         subgraphs: list[SubgraphRef],
         name: str,
         top_k: int = 3,
+        depends_on: list[ArtifactManifest] | None = None,
     ) -> tuple[ArtifactManifest, RoutingEvaluation]:
         routes_by_question_id = {}
         for record in records:
@@ -182,6 +229,40 @@ class RouterEvaluationService:
             "evaluation_reports",
             name,
             payload,
-            metadata={"provider": "local_evaluator", "metrics": metrics.__dict__},
+            metadata={
+                "provider": "local_evaluator",
+                "metrics": metrics.__dict__,
+                "depends_on": _version_refs(depends_on),
+                "config_hash": stable_json_hash(
+                    {
+                        "router": router.version,
+                        "records": _record_signature(records),
+                        "top_k": top_k,
+                    }
+                ),
+            },
         )
         return manifest, metrics
+
+
+def _record_signature(records: list[RouterTrainingRecord]) -> list[dict[str, object]]:
+    return [
+        {
+            "question_id": record.question_id,
+            "positive_subgraph_ids": record.positive_subgraph_ids,
+            "gold_edge_ids": record.gold_edge_ids,
+            "split": record.split,
+        }
+        for record in records
+    ]
+
+
+def _version_refs(manifests: list[ArtifactManifest] | None) -> list[dict[str, str | None]]:
+    return [
+        {
+            "artifact_id": manifest.artifact_id,
+            "artifact_type": manifest.artifact_type,
+            "content_hash": manifest.content_hash,
+        }
+        for manifest in (manifests or [])
+    ]

@@ -18,16 +18,19 @@ class QdrantVectorStore:
         self._distance = getattr(Distance, collection_distance.upper())
 
     def upsert(self, collection: str, vectors: list[list[float]], payloads: list[dict[str, Any]]) -> None:
+        if len(vectors) != len(payloads):
+            raise ValueError("vectors and payloads must have the same length")
         if not vectors:
             return
         from qdrant_client.models import PointStruct, VectorParams
 
         existing = [item.name for item in self.client.get_collections().collections]
-        if collection not in existing:
-            self.client.create_collection(
-                collection_name=collection,
-                vectors_config=VectorParams(size=len(vectors[0]), distance=self._distance),
-            )
+        if collection in existing:
+            self.client.delete_collection(collection_name=collection)
+        self.client.create_collection(
+            collection_name=collection,
+            vectors_config=VectorParams(size=len(vectors[0]), distance=self._distance),
+        )
         points = [
             PointStruct(id=idx, vector=vector, payload=payload)
             for idx, (vector, payload) in enumerate(zip(vectors, payloads))
@@ -41,7 +44,20 @@ class QdrantVectorStore:
         top_k: int,
         filters: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
+        query_filter = None
         if filters:
-            raise NotImplementedError("Qdrant metadata filters are not wired yet.")
-        hits = self.client.search(collection_name=collection, query_vector=vector, limit=top_k)
+            from qdrant_client.models import FieldCondition, Filter, MatchValue
+
+            query_filter = Filter(
+                must=[
+                    FieldCondition(key=key, match=MatchValue(value=value))
+                    for key, value in filters.items()
+                ]
+            )
+        hits = self.client.search(
+            collection_name=collection,
+            query_vector=vector,
+            query_filter=query_filter,
+            limit=top_k,
+        )
         return [{"score": float(hit.score), "payload": hit.payload or {}} for hit in hits]

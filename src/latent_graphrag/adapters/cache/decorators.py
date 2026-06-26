@@ -35,11 +35,15 @@ class CachedTextEmbedder:
 
         if misses:
             vectors = self.inner.embed([m[1] for m in misses])
+            if len(vectors) != len(misses):
+                raise ValueError("cached embedder inner provider returned the wrong number of vectors")
             for (idx, _text, key), vector in zip(misses, vectors):
                 self.cache.set(key, vector, ttl_seconds=self.ttl_seconds)
                 results[idx] = vector
 
-        return [r for r in results if r is not None]
+        if any(result is None for result in results):
+            raise ValueError("cached embedder failed to fill all requested embeddings")
+        return [result for result in results if result is not None]
 
 
 class CachedGraphStore:
@@ -92,6 +96,8 @@ class CachedRouter:
             subgraph_registry_id=self.registry_id,
             normalized_question=request.question.strip().lower(),
             top_k=request.top_k,
+            topic_entities=request.topic_entities,
+            filters=request.filters,
         )
         cached = self.cache.get(key)
         if cached is not None:
