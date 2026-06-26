@@ -7,12 +7,12 @@ graph encoder and the MLP router.
 
 Yes, both are implemented and trainable.
 
-| Component | Done? | Trainable? | What It Learns |
-|---|---:|---:|---|
-| R-GCN + DistMult graph encoder | Yes | Yes | Entity/node embeddings from graph triples, then subgraph embeddings. |
-| MLP classifier router | Yes | Yes | A mapping from question embeddings to positive subgraph IDs. |
-| Embedding projector router | Yes | Yes | A mapping from question embeddings into graph-subgraph embedding space. |
-| Hybrid router | Yes | Built from trained parts | A weighted mix of classifier, projector, entity hints, and relation hints. |
+| Component                      | Done? |               Trainable? | What It Learns                                                             |
+| ------------------------------ | ----: | -----------------------: | -------------------------------------------------------------------------- |
+| R-GCN + DistMult graph encoder |   Yes |                      Yes | Entity/node embeddings from graph triples, then subgraph embeddings.       |
+| MLP classifier router          |   Yes |                      Yes | A mapping from question embeddings to positive subgraph IDs.               |
+| Embedding projector router     |   Yes |                      Yes | A mapping from question embeddings into graph-subgraph embedding space.    |
+| Hybrid router                  |   Yes | Built from trained parts | A weighted mix of classifier, projector, entity hints, and relation hints. |
 
 The R-GCN is not itself the router. It creates graph-space subgraph vectors.
 The MLP is a router. In the full workflow, the hybrid router uses the MLP plus
@@ -147,15 +147,15 @@ flowchart LR
 
 Concrete blocks:
 
-| Block | Code Shape | Purpose |
-|---|---|---|
-| Node embedding table | `node_count x embedding_dim` | Initial learnable vector for every entity. |
-| Message graph | original edges + inverse edges | Lets information flow both directions. |
-| R-GCN layer 1 | `embedding_dim -> hidden_dim` | Relation-aware message passing. |
-| Activation/dropout | ReLU + configured dropout | Adds non-linearity and regularization. |
-| R-GCN layer 2 | `hidden_dim -> embedding_dim` | Produces final node vectors. |
-| Relation embedding table | `relation_count x embedding_dim` | Used by DistMult scoring. |
-| DistMult decoder | `sum(subject * relation * object)` | Scores whether a triple is likely true. |
+| Block                    | Code Shape                         | Purpose                                    |
+| ------------------------ | ---------------------------------- | ------------------------------------------ |
+| Node embedding table     | `node_count x embedding_dim`       | Initial learnable vector for every entity. |
+| Message graph            | original edges + inverse edges     | Lets information flow both directions.     |
+| R-GCN layer 1            | `embedding_dim -> hidden_dim`      | Relation-aware message passing.            |
+| Activation/dropout       | ReLU + configured dropout          | Adds non-linearity and regularization.     |
+| R-GCN layer 2            | `hidden_dim -> embedding_dim`      | Produces final node vectors.               |
+| Relation embedding table | `relation_count x embedding_dim`   | Used by DistMult scoring.                  |
+| DistMult decoder         | `sum(subject * relation * object)` | Scores whether a triple is likely true.    |
 
 Training objective:
 
@@ -265,12 +265,12 @@ flowchart LR
 
 Concrete blocks:
 
-| Block | Code Shape | Purpose |
-|---|---|---|
-| Text embedder | hashing, SentenceTransformers, or OpenAI-compatible | Converts question text to a fixed vector. |
-| MLP hidden layers | `router.classifier.hidden_dims` | Learns question patterns. |
-| Output classes | unique positive subgraph IDs | Each class is a possible subgraph. |
-| Probability ranking | `predict_proba` | Returns top-k subgraph IDs by probability. |
+| Block               | Code Shape                                          | Purpose                                    |
+| ------------------- | --------------------------------------------------- | ------------------------------------------ |
+| Text embedder       | hashing, SentenceTransformers, or OpenAI-compatible | Converts question text to a fixed vector.  |
+| MLP hidden layers   | `router.classifier.hidden_dims`                     | Learns question patterns.                  |
+| Output classes      | unique positive subgraph IDs                        | Each class is a possible subgraph.         |
+| Probability ranking | `predict_proba`                                     | Returns top-k subgraph IDs by probability. |
 
 Training rows look like this:
 
@@ -321,11 +321,11 @@ y = graph-space embedding of the positive subgraph
 
 Concrete blocks:
 
-| Block | Code Shape | Purpose |
-|---|---|---|
-| Projector | `sklearn.linear_model.Ridge(alpha=1.0)` | Maps question vectors into subgraph-vector space. |
+| Block          | Code Shape                                 | Purpose                                                  |
+| -------------- | ------------------------------------------ | -------------------------------------------------------- |
+| Projector      | `sklearn.linear_model.Ridge(alpha=1.0)`    | Maps question vectors into subgraph-vector space.        |
 | Target vectors | R-GCN or deterministic subgraph embeddings | Teaches the projector what relevant subgraphs look like. |
-| Scorer | cosine similarity | Ranks every subgraph against the predicted vector. |
+| Scorer         | cosine similarity                          | Ranks every subgraph against the predicted vector.       |
 
 This is the part that directly depends on R-GCN subgraph embeddings. If R-GCN
 config or graph data changes, retrain the projector.
@@ -371,9 +371,9 @@ final_score(subgraph) =
 
 Hint router details:
 
-| Router | Score Signal |
-|---|---|
-| Entity hint router | Exact topic-entity overlap plus lexical entity-token overlap. |
+| Router               | Score Signal                                                    |
+| -------------------- | --------------------------------------------------------------- |
+| Entity hint router   | Exact topic-entity overlap plus lexical entity-token overlap.   |
 | Relation hint router | Overlap between detected relation hints and subgraph relations. |
 
 The hybrid router keeps debug scores per component, so failed routes can be
@@ -407,17 +407,17 @@ combine both, which gives you a stable classifier path plus graph-space routing.
 
 Adding a file only matters if config or imports point to it.
 
-| What You Add Or Change | What Happens | What To Rerun |
-|---|---|---|
-| New raw triples/questions under the configured dataset path | Ingest sees different data. Graph snapshot changes. Downstream labels, embeddings, routers, and evaluations become stale. | Full workflow, or at least from `ingest` onward. |
-| New MetaQA files outside the configured path | Nothing changes. The adapter will not read them. | Update `dataset.path`, then rerun workflow. |
-| New config YAML | Nothing changes until you pass that config to a CLI/API command. | Run commands with `--config path/to/file.yaml`. |
-| Change partitioning config | Subgraph IDs and labels can change. Routers trained on old subgraphs become stale. | `partition`, `label`, `train_graph_encoder`, `encode_subgraphs`, `build_vector_index`, `train_router`, `evaluate`, `publish`. |
-| Change embedder config | Question embeddings change. MLP/projector routers become stale. | `encode_questions`, `train_router`, `evaluate`, `publish`. |
-| Change R-GCN config | Graph/subgraph embeddings change. Projector and vector index become stale. | `train_graph_encoder`, `encode_subgraphs`, `build_vector_index`, `train_router`, `evaluate`, `publish`. |
-| Add a new Python adapter file | Nothing changes automatically. It must be imported/registered in `provider_factory.py` and selected in config. | Add tests, update config, rerun the relevant workflow. |
-| Change router or graph encoder code | Old artifacts on disk still exist. Retrain to produce new artifacts. | Rerun training/evaluation for the changed component. |
-| Add docs or tests | No runtime/training effect. | Run tests if code changed. |
+| What You Add Or Change                                      | What Happens                                                                                                              | What To Rerun                                                                                                                 |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| New raw triples/questions under the configured dataset path | Ingest sees different data. Graph snapshot changes. Downstream labels, embeddings, routers, and evaluations become stale. | Full workflow, or at least from `ingest` onward.                                                                              |
+| New MetaQA files outside the configured path                | Nothing changes. The adapter will not read them.                                                                          | Update `dataset.path`, then rerun workflow.                                                                                   |
+| New config YAML                                             | Nothing changes until you pass that config to a CLI/API command.                                                          | Run commands with `--config path/to/file.yaml`.                                                                               |
+| Change partitioning config                                  | Subgraph IDs and labels can change. Routers trained on old subgraphs become stale.                                        | `partition`, `label`, `train_graph_encoder`, `encode_subgraphs`, `build_vector_index`, `train_router`, `evaluate`, `publish`. |
+| Change embedder config                                      | Question embeddings change. MLP/projector routers become stale.                                                           | `encode_questions`, `train_router`, `evaluate`, `publish`.                                                                    |
+| Change R-GCN config                                         | Graph/subgraph embeddings change. Projector and vector index become stale.                                                | `train_graph_encoder`, `encode_subgraphs`, `build_vector_index`, `train_router`, `evaluate`, `publish`.                       |
+| Add a new Python adapter file                               | Nothing changes automatically. It must be imported/registered in `provider_factory.py` and selected in config.            | Add tests, update config, rerun the relevant workflow.                                                                        |
+| Change router or graph encoder code                         | Old artifacts on disk still exist. Retrain to produce new artifacts.                                                      | Rerun training/evaluation for the changed component.                                                                          |
+| Add docs or tests                                           | No runtime/training effect.                                                                                               | Run tests if code changed.                                                                                                    |
 
 ## Adding A New Provider
 
@@ -448,12 +448,12 @@ graph_encoder:
 
 ## Which Command Should I Use?
 
-| Goal | Command |
-|---|---|
-| Train only R-GCN/subgraph embeddings | `run_step --step train_graph_encoder --config configs/fixture_rgcn.yaml` |
-| Train MLP/projector/hybrid routers | `run_step --step train_router --config configs/fixture_local.yaml` |
-| Run everything end to end | `run_workflow --workflow configs/workflow_metaqa_mvp.yaml --config configs/fixture_local.yaml` |
-| Verify current code | `python -m pytest -q` |
+| Goal                                 | Command                                                                                        |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| Train only R-GCN/subgraph embeddings | `run_step --step train_graph_encoder --config configs/fixture_rgcn.yaml`                       |
+| Train MLP/projector/hybrid routers   | `run_step --step train_router --config configs/fixture_local.yaml`                             |
+| Run everything end to end            | `run_workflow --workflow configs/workflow_metaqa_mvp.yaml --config configs/fixture_local.yaml` |
+| Verify current code                  | `python -m pytest -q`                                                                          |
 
 ## Current Limitations To Remember
 

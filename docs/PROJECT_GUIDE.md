@@ -45,18 +45,18 @@ flowchart TD
     E --> M[publish]
 ```
 
-| Step | What It Does | Main Output |
-|---|---|---|
-| `ingest` | Loads dataset triples/questions and writes a graph snapshot. | `graph_snapshot` |
-| `partition` | Builds relation-slice, ego, and optional community subgraphs. | `subgraph_registry` |
-| `label` | Maps questions to positive subgraphs using gold triples or graph paths. | `router_records` |
-| `encode_questions` | Embeds question text. | `question_embeddings` |
-| `train_graph_encoder` | Trains deterministic graph features or R-GCN and pools subgraph vectors. | `graph_encoder_model`, `subgraph_graph_embeddings` |
-| `encode_subgraphs` | Writes text subgraph embeddings and ensures graph embeddings exist. | `subgraph_text_embeddings`, `subgraph_graph_embeddings` |
-| `build_vector_index` | Upserts graph-space subgraph embeddings into FAISS/Qdrant/in-memory store. | `vector_index` |
-| `train_router` | Trains classifier and projector routers, then builds the hybrid router. | `router_models` |
-| `evaluate` | Measures classifier, projector, and hybrid routing metrics. | `evaluation_reports` |
-| `publish` | Registers the hybrid router manifest under a model-registry stage. | `published_model_version` |
+| Step                  | What It Does                                                               | Main Output                                             |
+| --------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `ingest`              | Loads dataset triples/questions and writes a graph snapshot.               | `graph_snapshot`                                        |
+| `partition`           | Builds relation-slice, ego, and optional community subgraphs.              | `subgraph_registry`                                     |
+| `label`               | Maps questions to positive subgraphs using gold triples or graph paths.    | `router_records`                                        |
+| `encode_questions`    | Embeds question text.                                                      | `question_embeddings`                                   |
+| `train_graph_encoder` | Trains deterministic graph features or R-GCN and pools subgraph vectors.   | `graph_encoder_model`, `subgraph_graph_embeddings`      |
+| `encode_subgraphs`    | Writes text subgraph embeddings and ensures graph embeddings exist.        | `subgraph_text_embeddings`, `subgraph_graph_embeddings` |
+| `build_vector_index`  | Upserts graph-space subgraph embeddings into FAISS/Qdrant/in-memory store. | `vector_index`                                          |
+| `train_router`        | Trains classifier and projector routers, then builds the hybrid router.    | `router_models`                                         |
+| `evaluate`            | Measures classifier, projector, and hybrid routing metrics.                | `evaluation_reports`                                    |
+| `publish`             | Registers the hybrid router manifest under a model-registry stage.         | `published_model_version`                               |
 
 Run the full local workflow:
 
@@ -109,14 +109,14 @@ sequenceDiagram
 
 Supported runtime router providers:
 
-| Provider | Current Behavior |
-|---|---|
-| `rule_based` | Uses entity/relation overlap against local subgraphs. |
-| `vector` / `vector_similarity` | Embeds subgraph text at runtime and searches the vector store. |
-| `trained` / `router_model` | Loads a pickled trained router from manifest, artifact ID, or registry stage. |
-| `classifier` / `mlp_classifier` | Loads a trained classifier router artifact. |
-| `projector` / `embedding_projector` | Loads a trained embedding projector router artifact. |
-| `hybrid` | Combines optional classifier/projector artifacts with entity and relation hint routers. |
+| Provider                            | Current Behavior                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------------------- |
+| `rule_based`                        | Uses entity/relation overlap against local subgraphs.                                   |
+| `vector` / `vector_similarity`      | Embeds subgraph text at runtime and searches the vector store.                          |
+| `trained` / `router_model`          | Loads a pickled trained router from manifest, artifact ID, or registry stage.           |
+| `classifier` / `mlp_classifier`     | Loads a trained classifier router artifact.                                             |
+| `projector` / `embedding_projector` | Loads a trained embedding projector router artifact.                                    |
+| `hybrid`                            | Combines optional classifier/projector artifacts with entity and relation hint routers. |
 
 ## Hybrid Router
 

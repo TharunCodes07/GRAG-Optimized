@@ -1,30 +1,68 @@
-# R-GCN Training Guide
+# R-GCN And Training Pipeline
 
-## Pipeline
+This guide explains the graph encoder path and how it fits into the router
+training workflow.
 
-The graph encoder is selected entirely from config. Downstream projector and
-hybrid router code receives the same `subgraph_id -> vector` mapping from either
-provider.
+## Where R-GCN Fits
 
-```text
-Knowledge triples
-  -> entity/relation ID mappings
-  -> directed edges + inverse message-passing edges
-  -> learned entity embeddings
-  -> two relation-specific graph convolution layers
-  -> DistMult positive/negative triple scoring
-  -> trained node embeddings
-  -> mean/max node pooling
-  -> relation histogram + structural features
-  -> normalized subgraph embeddings
-  -> embedding projector router
+The graph encoder produces graph-space subgraph embeddings. Those embeddings are
+used by the embedding projector router and by the vector index. The original
+graph triples remain the runtime evidence.
+
+The MLP classifier router is also implemented and trainable, but it is separate
+from the R-GCN. The MLP learns `question embedding -> subgraph id`; the R-GCN
+learns graph/subgraph embeddings. The full workflow trains both paths and then
+builds a hybrid router.
+
+```mermaid
+flowchart TD
+    KG[Knowledge triples] --> IDs[Entity and relation IDs]
+    IDs --> RGCN[R-GCN encoder]
+    RGCN --> DIST[DistMult decoder training]
+    DIST --> NODE[Trained node embeddings]
+    NODE --> POOL[Subgraph pooling]
+    KG --> POOL
+    POOL --> SG[Subgraph graph embeddings]
+    SG --> PROJ[Embedding projector router]
+    SG --> IDX[Vector index]
 ```
 
-The implementation uses PyTorch directly and does not require PyTorch
-Geometric. Original graph triples remain the runtime evidence; R-GCN vectors are
-used only for routing.
+Subgraph pooling concatenates:
 
-## Toggle Providers
+```text
+mean(node embeddings)
++ max(node embeddings)
++ normalized relation histogram
++ structural features
+```
+
+## Full Training Workflow
+
+The full local workflow is:
+
+```mermaid
+flowchart LR
+    A[ingest] --> B[partition]
+    B --> C[label]
+    A --> D[encode_questions]
+    A --> E[train_graph_encoder]
+    B --> E
+    E --> F[encode_subgraphs]
+    F --> G[build_vector_index]
+    C --> H[train_router]
+    D --> H
+    F --> H
+    H --> I[evaluate]
+    I --> J[publish]
+```
+
+`train_router` trains:
+
+- classifier router: question embedding -> subgraph class scores.
+- embedding projector router: question embedding -> predicted graph-space vector.
+- hybrid router: classifier + projector + entity hints + relation hints.
+
+## Provider Toggle
 
 Deterministic graph features:
 
@@ -52,9 +90,9 @@ graph_encoder:
 Available configs:
 
 - `configs/fixture_local.yaml`: deterministic fixture path.
-- `configs/fixture_rgcn.yaml`: small end-to-end R-GCN validation.
-- `configs/metaqa_smoke.yaml`: deterministic MetaQA smoke path.
-- `configs/metaqa_rgcn_smoke.yaml`: R-GCN MetaQA smoke path.
+- `configs/fixture_rgcn.yaml`: small fixture R-GCN validation.
+- `configs/metaqa_smoke.yaml`: deterministic capped MetaQA path.
+- `configs/metaqa_rgcn_smoke.yaml`: capped MetaQA R-GCN path.
 
 ## Prerequisites
 
@@ -64,16 +102,16 @@ The R-GCN path requires PyTorch:
 python -c "import torch; print(torch.__version__); print(torch.cuda.is_available())"
 ```
 
-Install the project ML extras if PyTorch is missing:
+Install ML extras if PyTorch is missing:
 
 ```powershell
 python -m pip install -e ".[ml]"
 ```
 
-The current machine has PyTorch available but no CUDA device, so `device: auto`
-selects CPU.
+`device: auto` selects CUDA when available and CPU otherwise. Explicit `cuda`
+fails fast if CUDA is unavailable.
 
-## Train Only the Graph Encoder
+## Train Only The Graph Encoder
 
 Set the source package path when running from a checkout:
 
@@ -99,10 +137,10 @@ python -m latent_graphrag.cli.run_step `
   --step train_graph_encoder
 ```
 
-This step performs ingest, partitioning, R-GCN training, subgraph pooling, and
-artifact writes. It does not train the text-to-subgraph routers.
+This step performs ingest, partitioning, graph encoder training, subgraph
+pooling, and artifact writes. It does not train the text-to-subgraph routers.
 
-## Run the Complete Pipeline
+## Run The Complete Pipeline
 
 ```powershell
 python -m latent_graphrag.cli.run_workflow `
@@ -110,15 +148,16 @@ python -m latent_graphrag.cli.run_workflow `
   --config configs/metaqa_rgcn_smoke.yaml
 ```
 
-The complete workflow additionally creates question embeddings, labels,
-classifier/projector/hybrid routers, and evaluation reports.
+The complete workflow additionally creates labels, question embeddings, text
+subgraph embeddings, a vector index, classifier/projector/hybrid router
+artifacts, evaluation reports, and a published model-registry entry.
 
 ## Artifacts
 
 R-GCN model artifact:
 
 ```text
-artifacts/graph_encoder_models/metaqa_rgcn_distmult+<hash>/
+artifacts/graph_encoder_models/<dataset>_rgcn_distmult+<hash>/
   data.bin
   manifest.json
 ```
@@ -134,24 +173,36 @@ artifacts/graph_encoder_models/metaqa_rgcn_distmult+<hash>/
 Subgraph embedding artifact:
 
 ```text
-artifacts/subgraph_embeddings/metaqa_rgcn_distmult+<hash>/
+artifacts/subgraph_embeddings/<dataset>_rgcn_distmult+<hash>/
   data.json
   manifest.json
 ```
 
-Every subgraph vector concatenates:
+Each row contains:
+
+```json
+{
+  "subgraph_id": "subgraph-id",
+  "embedding": [0.0, 0.1, 0.2]
+}
+```
+
+Vector index artifact:
 
 ```text
-mean(node embeddings)
-+ max(node embeddings)
-+ normalized relation histogram
-+ structural features
+artifacts/vector_indexes/<dataset>_<collection>+<hash>/
+  data.json
+  manifest.json
 ```
+
+The vector index uses graph-space subgraph embeddings, not the text subgraph
+embeddings. Text subgraph embeddings are still written for inspection and future
+retrieval experiments.
 
 ## Hyperparameters
 
 `embedding_dim`
-: Final entity embedding size. Start with 64; increase to 128 after the pipeline is stable.
+: Final entity embedding size. Start with 64; increase to 128 after smoke runs are stable.
 
 `hidden_dim`
 : First R-GCN layer width. Matching `embedding_dim` is the simplest baseline.
@@ -166,11 +217,11 @@ mean(node embeddings)
 : Limits decoder training examples, not message-passing edges. Lower it for CPU smoke runs.
 
 `device`
-: `auto`, `cpu`, or `cuda`. Explicit `cuda` fails fast when CUDA is unavailable.
+: `auto`, `cpu`, or `cuda`.
 
 ## Metrics
 
-The model manifest records:
+The graph encoder manifest records:
 
 - `train_loss`: binary link-prediction loss.
 - `positive_score`: average sigmoid score for observed triples.
@@ -178,22 +229,23 @@ The model manifest records:
 - `trained_edge_count`: decoder positives sampled in the final epoch.
 - `node_count`, `relation_count`, and `embedding_dim`.
 
-Healthy training should generally move positive scores above negative scores.
-Router quality must still be judged from routing top-k accuracy and gold-path
-coverage, not graph-encoder loss alone.
+Healthy graph training should generally move positive scores above negative
+scores. Router quality must still be judged from routing top-k accuracy,
+gold-path coverage, retrieved-edge count, and final answer quality.
 
 ## Recommended Experiment Order
 
 1. Run `fixture_rgcn.yaml` and confirm artifact creation.
 2. Run `metaqa_rgcn_smoke.yaml` for 3-5 epochs.
-3. Compare its projector/hybrid metrics with `metaqa_smoke.yaml`.
-4. Increase dimensions and epochs only after the smoke comparison is reproducible.
-5. Record graph encoder config, graph snapshot ID, router config, and all metrics in the final report.
+3. Compare projector and hybrid metrics against `metaqa_smoke.yaml`.
+4. Increase dimensions and epochs only after smoke results are reproducible.
+5. Run the uncapped MetaQA configs for final measurements.
+6. Record graph encoder config, graph snapshot ID, router config, artifact IDs, and all metrics in the final report.
 
 ## Current Limitations
 
 - Training recomputes full-graph message passing each epoch.
 - Negative sampling may include rare false negatives.
 - The CLI does not yet resume optimizer state from an interrupted run.
-- Full MetaQA CPU training can take substantial time; use `max_edges_per_epoch`
-  and low smoke epochs before larger experiments.
+- The concrete local workflow CLI does not yet skip completed graph-encoder steps from a persistent signature index.
+- Full MetaQA CPU training can take substantial time; use `max_edges_per_epoch` and low smoke epochs before larger experiments.
