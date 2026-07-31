@@ -1,50 +1,86 @@
-# GraphRAG System Documentation
+# Complete Project Textbook
 
-This folder explains the project from first principles through implementation
-details. Start with the overview, then follow the numbered guides.
+This is the ground-up teaching manual for the repository. It assumes you know
+nothing about RAG, graphs, embeddings, PyTorch, the datasets, or the codebase.
+It also distinguishes three things that are often mixed together:
 
-1. [System overview](01-system-overview.md) — the problem, the intuition, and the complete workflow.
-2. [Graph construction and capsules](02-graph-and-capsules.md) — how data becomes a bounded graph hierarchy.
-3. [Retrieval algorithm](03-retrieval.md) — how one unknown-complexity question becomes ranked evidence.
-4. [R-GCN and unified projector](04-model-training.md) — what is learned, how it is trained, and artifact safety.
-5. [Normal vs optimized GraphRAG](05-normal-vs-optimized.md) — algorithmic and operational comparison.
-6. [Evaluation and caching](06-evaluation.md) — honest splits, metrics, cache keys, and interpretation.
-7. [Operations runbook](07-operations.md) — exact training/evaluation order and GPU guidance.
-8. [Examples and troubleshooting](08-examples-and-troubleshooting.md) — worked questions and failure diagnosis.
-9. [Glossary and configuration](09-glossary-and-configuration.md) — terminology and important limits.
-10. [Codebase tour](10-codebase-tour.md) — modules, interfaces, storage, updates, and extension points.
-11. [Performance and storage](11-performance-and-storage.md) — measured latency, optimizations, and when Qdrant helps.
+1. what the raw dataset contains;
+2. what this project creates from it;
+3. what is used only for training or evaluation.
 
-## One-sentence description
+The handbook is code-backed. When prose and code disagree, the current code is
+the source of truth. Concrete experiment numbers are identified as saved-run
+facts, not timeless claims.
 
-The system compresses a large knowledge graph into overlapping, bounded
-“capsules,” learns how text questions relate to those capsules, then performs a
-small relation-aware graph search around linked entities while preserving
-evidence from multiple possible reasoning depths.
+## How to study it
 
-## The most important design rule
+Read these in order the first time:
 
-Runtime receives only a question:
+1. [First principles](01-first-principles.md) - vocabulary from zero.
+2. [Whole-system map](02-whole-system-map.md) - every component and connection.
+3. [Datasets field by field](03-datasets-field-by-field.md) - real shapes,
+   examples, counts, missing values, and transformations.
+4. [Common objects and chunking](04-common-objects-and-chunking.md) - how
+   incompatible raw records become `Document`, `EvaluationSample`, `Chunk`,
+   `GraphNode`, and `GraphEdge`.
+5. [Baseline RAG systems](05-baseline-rag-systems.md) - dense, BM25, and hybrid.
+6. [Normal GraphRAG](06-normal-graphrag.md) - indexing and query execution.
+7. [Graph construction](07-graph-construction.md) - native graph, extracted
+   graph, chunk graph, and sparse-data fallback.
+8. [Capsule construction](08-capsule-construction.md) - how capsules are
+   generated offline, including every repair and coverage path.
+9. [Optimized query execution](09-optimized-query-execution.md) - exact routing,
+   projector fallback, bounded path search, snippets, and prompt construction.
+10. [Models and training](10-models-and-training.md) - embeddings, R-GCN,
+    semantic capsule targets, query projector, loss, validation, and artifacts.
+11. [Storage, caching, and updates](11-storage-caching-and-updates.md).
+12. [Evaluation and results](12-evaluation-and-results.md).
+13. [Runbook and troubleshooting](13-runbook-and-troubleshooting.md).
+14. [Viva mastery](14-viva-mastery.md).
 
-```python
-context = optimized_grag.retrieve(question)
+Use the appendices when you need exact lookup:
+
+- [Configuration reference](appendices/configuration-reference.md)
+- [Data audit](appendices/data-audit.md)
+- [Failure and missing-data matrix](appendices/failure-and-missing-data-matrix.md)
+- [Glossary](appendices/glossary.md)
+- [Runtime branch atlas](appendices/branch-atlas.md)
+- [Code symbol index](appendices/symbol-index.md)
+- [Trace cards](appendices/trace-cards.md)
+
+## What “complete” means here
+
+The narrative explains intent, algorithms, object shapes, formulas, examples,
+and trade-offs. The generated branch atlas covers every explicit `if`, `elif`,
+conditional expression, `try`/`except`, `match`, and `assert` in runtime Python
+under `src/`, `scripts/`, and `logger/`. Regenerate it after code changes:
+
+```powershell
+python scripts/build_documentation_indexes.py
 ```
 
-It never receives `hop=1`, `hop=2`, or `hop=3`. MetaQA hop labels are used only
-to create separate held-out evaluation reports.
+Tests and notebook JSON are not in that atlas. Tests are evidence about expected
+behavior and are discussed in the runbook; notebooks are training programs
+whose important algorithms and exported artifacts are explained in Chapter 10.
 
-## Source map
+## Four truth labels used throughout
 
-| Concern | Primary implementation |
-|---|---|
-| Normal GraphRAG | `src/g_rag/pipeline.py` |
-| Optimized pipeline | `src/optimized_grag/pipeline.py` |
-| Capsule construction | `src/optimized_grag/partitioning/` |
-| Capsule routing | `src/optimized_grag/retrieval/capsule_index.py`, `router.py` |
-| Path search | `src/optimized_grag/retrieval/path_search.py` |
-| R-GCN | `src/optimized_grag/models/rgcn.py` |
-| Model artifact loading | `src/optimized_grag/models/structural.py` |
-| Metrics/cache | `src/evaluation/` |
-| Reproducible CLI | `scripts/run_grag_evaluation.py` |
-| Fair retrieval profiler | `scripts/profile_retrieval_latency.py` |
-| Optimized-only path ablations | `scripts/profile_optimized_latency.py` |
+- **Raw**: physically present in a dataset file or Arrow table.
+- **Adapter-created**: made by `src/adapters/datasets/`.
+- **Pipeline-created**: made by chunking, embedding, graph, capsule, retrieval,
+  generation, cache, or evaluation code.
+- **Gold-only**: correct answer/evidence annotation used to train or judge a
+  system. It must not be given to the runtime retriever as a hidden hint.
+
+## The shortest accurate project description
+
+The project compares normal GraphRAG with a bounded capsule-based GraphRAG for
+multi-hop question answering. MetaQA supplies a native movie knowledge graph;
+2WikiMultiHopQA and MultiHop-RAG supply text/evidence and receive constructed
+graphs. Normal GraphRAG retrieves source chunks, links seed entities, expands a
+graph neighborhood, and ranks graph facts. Optimized GraphRAG preprocesses the
+graph into bounded overlapping capsules, routes exact linked entities through
+an inverted index, uses a learned projection when exact linking is unavailable,
+performs bounded relation-aware path search, ranks source snippets, and builds a
+smaller evidence prompt. Generation is optional; retrieval can be evaluated by
+itself.
