@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from src.optimized_grag.graph import LocalGraph, percentile
 
@@ -16,6 +16,7 @@ class HubProfile:
     hub_node_ids: set[str]
     threshold: float
     degrees: dict[str, int]
+    betweenness: dict[str, float] = field(default_factory=dict)
 
     def is_hub(self, node_id: str) -> bool:
         return node_id in self.hub_node_ids

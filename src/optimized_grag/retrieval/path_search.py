@@ -33,9 +33,31 @@ class BoundedLocalPathSearcher:
         self.last_search_mode = "uninitialized"
         self._node_terms_cache: dict[tuple[str, str, str], frozenset[str]] = {}
         self._edge_terms_cache: dict[tuple[str, str], frozenset[str]] = {}
+        self.relation_neighbors = {}
 
-    def prepare_graph(self, graph: LocalGraph) -> None:
+    def prepare_graph(
+        self, graph: LocalGraph, *, edge_ids: set[str] | None = None
+    ) -> None:
         """Precompute immutable lexical features outside query latency."""
+        self.relation_neighbors = {}
+        seen = set()
+        for edge in (
+            (graph.edges[eid] for eid in sorted(edge_ids))
+            if edge_ids is not None
+            else graph.edges.values()
+        ):
+            triple = (edge.source_id, edge.type, edge.target_id)
+            if triple in seen:
+                continue
+            seen.add(triple)
+            self.relation_neighbors.setdefault(
+                (edge.source_id, edge.type, "out"), []
+            ).append((edge.target_id, edge))
+            self.relation_neighbors.setdefault(
+                (edge.target_id, edge.type, "in"), []
+            ).append((edge.source_id, edge))
+        for neighbors in self.relation_neighbors.values():
+            neighbors.sort(key=lambda row: (row[0], row[1].id))
         for node in graph.nodes.values():
             self._node_terms(node)
         for edge in graph.edges.values():
@@ -44,6 +66,69 @@ class BoundedLocalPathSearcher:
         # before serving queries so a generation-2 collection cannot create a
         # one-off tail-latency spike midway through an evaluation/request batch.
         gc.collect()
+
+    def search_plan(
+        self,
+        graph: LocalGraph,
+        seeds: list[str],
+        plan: list[tuple[str, str]],
+        *,
+        confidence: float = 1.0,
+        allowed_edge_ids: set[str] | None = None,
+    ) -> list[EvidencePath]:
+        """Follow a learned directed plan through a precomputed relation index.
+
+        Deduplicate intermediate endpoints: one witness per endpoint is enough
+        for answer-set retrieval, avoiding combinatorial path enumeration.
+        """
+        if not plan or len(plan) > self.max_path_length:
+            return []
+        paths = []
+        for seed in dict.fromkeys(seeds):
+            frontier = {seed: [([seed], [])]}
+            for relation, direction in plan:
+                next_frontier = {}
+                for witnesses in frontier.values():
+                    for nodes, edges in witnesses:
+                        for neighbor, edge in self.relation_neighbors.get(
+                            (nodes[-1], relation, direction), ()
+                        ):
+                            if (
+                                allowed_edge_ids is not None
+                                and edge.id not in allowed_edge_ids
+                            ):
+                                continue
+                            # A person can validly be both director and writer.
+                            # Forbid reusing the same fact, not revisiting an entity.
+                            if edge.id in edges:
+                                continue
+                            if (
+                                neighbor not in next_frontier
+                                and len(next_frontier) >= self.max_candidate_paths
+                            ):
+                                continue
+                            bucket = next_frontier.setdefault(neighbor, [])
+                            if len(bucket) < 2 and all(
+                                existing[1][-1] != edge.id for existing in bucket
+                            ):
+                                bucket.append(([*nodes, neighbor], [*edges, edge.id]))
+                frontier = next_frontier
+            for witnesses in frontier.values():
+                nodes, edges = witnesses[0]
+                paths.append(
+                    self._to_evidence_path(
+                        graph,
+                        nodes,
+                        edges,
+                        set(),
+                        seed_id=seed,
+                        score_override=confidence,
+                    )
+                )
+        self.last_search_mode = "learned_directed_plan"
+        return _select_paths_with_seed_coverage(
+            paths, seeds, self.final_paths, max_depth=len(plan)
+        )
 
     def search(
         self,
@@ -86,7 +171,11 @@ class BoundedLocalPathSearcher:
 
         seeds = [node_id for node_id in seed_node_ids if node_id in graph.nodes]
         if not seeds:
-            seeds = [capsule.anchor_id for capsule in capsules if capsule.anchor_id in graph.nodes]
+            seeds = [
+                capsule.anchor_id
+                for capsule in capsules
+                if capsule.anchor_id in graph.nodes
+            ]
         if not seeds:
             seeds = list(graph.nodes.keys())[:3]
 
@@ -127,7 +216,10 @@ class BoundedLocalPathSearcher:
         seen_nodes: set[str] = set()
         for capsule in capsules:
             for node in capsule.nodes:
-                if node.id not in seen_nodes and len(seen_nodes) < self.max_merged_nodes:
+                if (
+                    node.id not in seen_nodes
+                    and len(seen_nodes) < self.max_merged_nodes
+                ):
                     ordered_nodes.append(node)
                     seen_nodes.add(node.id)
             for edge in capsule.edges:
@@ -200,9 +292,9 @@ class BoundedLocalPathSearcher:
             return []
         paths: list[EvidencePath] = []
         seed_overlap = self._node_query_overlap(graph.nodes[seed_id], query_terms)
-        frontier: list[
-            tuple[str, list[str], list[str], float, float]
-        ] = [(seed_id, [seed_id], [], seed_overlap, 0.0)]
+        frontier: list[tuple[str, list[str], list[str], float, float]] = [
+            (seed_id, [seed_id], [], seed_overlap, 0.0)
+        ]
         base_budget, remainder = divmod(max_paths, self.max_path_length)
 
         for depth in range(1, self.max_path_length + 1):
@@ -211,7 +303,13 @@ class BoundedLocalPathSearcher:
                 tuple[float, tuple[str, ...], str, list[str], list[str], float, float]
             ] = []
             signatures: set[tuple[str, ...]] = set()
-            for node_id, node_path, edge_path, node_overlap, relation_overlap in frontier:
+            for (
+                node_id,
+                node_path,
+                edge_path,
+                node_overlap,
+                relation_overlap,
+            ) in frontier:
                 ranked_neighbors = self._ranked_neighbors(
                     graph,
                     node_id,
@@ -275,8 +373,7 @@ class BoundedLocalPathSearcher:
                 for item in retained[:depth_budget]
             )
             frontier = [
-                (item[2], item[3], item[4], item[5], item[6])
-                for item in retained
+                (item[2], item[3], item[4], item[5], item[6]) for item in retained
             ]
 
         return paths[:max_paths]
@@ -291,15 +388,21 @@ class BoundedLocalPathSearcher:
         seed_id: str,
         score_override: float | None = None,
     ) -> EvidencePath:
-        nodes = [graph.nodes[node_id] for node_id in node_path if node_id in graph.nodes]
-        edges = [graph.edges[edge_id] for edge_id in edge_path if edge_id in graph.edges]
+        nodes = [
+            graph.nodes[node_id] for node_id in node_path if node_id in graph.nodes
+        ]
+        edges = [
+            graph.edges[edge_id] for edge_id in edge_path if edge_id in graph.edges
+        ]
         overlap = sum(self._node_query_overlap(node, query_terms) for node in nodes)
         relation_overlap = sum(
             self._edge_query_overlap(edge, query_terms) for edge in edges
         )
         depth_fit = min(1.0, len(edges) / max(self.max_path_length, 1))
-        score = score_override if score_override is not None else (
-            0.35 * overlap + 0.50 * relation_overlap + 0.15 * depth_fit
+        score = (
+            score_override
+            if score_override is not None
+            else (0.35 * overlap + 0.50 * relation_overlap + 0.15 * depth_fit)
         )
         return EvidencePath(
             nodes=nodes,
@@ -385,11 +488,14 @@ class BoundedLocalPathSearcher:
             relation_matches: list[tuple[str, GraphEdge]] = []
             fallback: list[tuple[str, GraphEdge]] = []
             for item in neighbors:
-                if self._edge_query_overlap(
-                    item[1],
-                    query_terms,
-                    relation_query_terms=relation_query_terms,
-                ) > 0.0:
+                if (
+                    self._edge_query_overlap(
+                        item[1],
+                        query_terms,
+                        relation_query_terms=relation_query_terms,
+                    )
+                    > 0.0
+                ):
                     if len(relation_matches) < self.max_seed_neighbors:
                         relation_matches.append(item)
                 elif len(fallback) < self.max_seed_neighbors:
@@ -434,8 +540,12 @@ def _path_text(nodes: list[GraphNode], edges: list[GraphEdge]) -> str:
     if not nodes:
         return ""
     parts = [str(nodes[0].properties.get("name") or nodes[0].id)]
-    for edge, node in zip(edges, nodes[1:]):
-        parts.append(f"-[{edge.type}]->")
+    for previous, edge, node in zip(nodes, edges, nodes[1:]):
+        parts.append(
+            f"-[{edge.type}]->"
+            if edge.source_id == previous.id
+            else f"<-[{edge.type}]-"
+        )
         parts.append(str(node.properties.get("name") or node.id))
     return " ".join(parts)
 

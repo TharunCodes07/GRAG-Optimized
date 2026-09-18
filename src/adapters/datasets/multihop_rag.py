@@ -9,6 +9,7 @@ from src.adapters.datasets.base import DatasetAdapter, DatasetBundle, Evaluation
 from src.adapters.datasets.hf_disk import load_dataset_split
 from src.adapters.datasets.paths import resolve_dataset_root
 from src.helpers import Document
+from src.adapters.datasets.sampling import question_partition, stratified_sample
 
 
 @dataclass(slots=True)
@@ -30,9 +31,11 @@ class MultiHopRAGDatasetAdapter(DatasetAdapter):
         limit_documents: Optional[int] = None,
         limit_eval_samples: Optional[int] = None,
     ) -> DatasetBundle:
+        if self.config.split not in {"train", "dev", "test"}:
+            raise ValueError("MultiHop-RAG uses train/dev/test question partitions")
         root = resolve_dataset_root(self.config.root)
-        corpus = load_dataset_split(root / "corpus", self.config.split)
-        qa = load_dataset_split(root / "qa", self.config.split)
+        corpus = load_dataset_split(root / "corpus", "train")
+        qa = load_dataset_split(root / "qa", "train")
 
         documents = []
         for index, row in enumerate(_limited(corpus, limit_documents)):
@@ -47,12 +50,15 @@ class MultiHopRAGDatasetAdapter(DatasetAdapter):
                         "published_at": row.get("published_at"),
                         "url": row.get("url"),
                         "source": row.get("source"),
+                        "title": row.get("title"),
                     },
                 )
             )
 
         eval_samples = []
-        for index, row in enumerate(_limited(qa, limit_eval_samples)):
+        for index, row in enumerate(qa):
+            if question_partition(str(row.get("query") or "")) != self.config.split:
+                continue
             eval_samples.append(
                 EvaluationSample(
                     id=f"multihop-rag:{self.config.split}:{index}",
@@ -63,10 +69,16 @@ class MultiHopRAGDatasetAdapter(DatasetAdapter):
                         "question_type": row.get("question_type"),
                         "evidence_count": len(row.get("evidence_list") or []),
                         "evidence_list": row.get("evidence_list") or [],
+                        "split": self.config.split,
                     },
                 )
             )
 
+        eval_samples = stratified_sample(
+            eval_samples,
+            limit_eval_samples,
+            key=lambda s: s.metadata.get("question_type") or "",
+        )
         self._logger.info(
             "loaded MultiHop-RAG documents=%s eval_samples=%s",
             len(documents),
@@ -76,7 +88,11 @@ class MultiHopRAGDatasetAdapter(DatasetAdapter):
             name="MultiHop-RAG",
             documents=documents,
             eval_samples=eval_samples,
-            metadata={"split": self.config.split, "root": str(root)},
+            metadata={
+                "split": self.config.split,
+                "root": str(root),
+                "question_split_protocol": "normalized_question_sha256_80_10_10_v1",
+            },
         )
 
 

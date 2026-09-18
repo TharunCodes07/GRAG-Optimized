@@ -14,9 +14,37 @@ from src.helpers.documents import Chunk
 _BRACKET_ENTITY_RE = re.compile(r"\[([^\[\]]{1,120})\]")
 _ENTITY_RE = re.compile(r"\b(?:[A-Z][A-Za-z0-9&'-]*)(?:\s+[A-Z][A-Za-z0-9&'-]*){0,4}\b")
 _NON_ENTITY = {
-    "The", "A", "An", "This", "That", "It", "He", "She", "They", "We", "I",
-    "Who", "Whom", "Whose", "Which", "What", "Where", "When", "Why", "How",
-    "Do", "Does", "Did", "Is", "Are", "Was", "Were", "Can", "Could", "Would", "Should",
+    "The",
+    "A",
+    "An",
+    "This",
+    "That",
+    "It",
+    "He",
+    "She",
+    "They",
+    "We",
+    "I",
+    "Who",
+    "Whom",
+    "Whose",
+    "Which",
+    "What",
+    "Where",
+    "When",
+    "Why",
+    "How",
+    "Do",
+    "Does",
+    "Did",
+    "Is",
+    "Are",
+    "Was",
+    "Were",
+    "Can",
+    "Could",
+    "Would",
+    "Should",
 }
 
 
@@ -53,7 +81,9 @@ class SimpleEntityRelationExtractor(EntityRelationExtractor):
                 ),
                 *(
                     match.group(0).strip()
-                    for match in _ENTITY_RE.finditer(chunk.text)
+                    for match in _ENTITY_RE.finditer(
+                        _BRACKET_ENTITY_RE.sub(" ", chunk.text)
+                    )
                     if match.group(0).strip() not in _NON_ENTITY
                 ),
             ]
@@ -131,10 +161,14 @@ class LLMEntityRelationExtractor(EntityRelationExtractor):
             if not source_id or not target_id:
                 continue
             if source_id not in node_ids:
-                nodes.append(GraphNode(id=source_id, properties={"source_chunk_id": chunk.id}))
+                nodes.append(
+                    GraphNode(id=source_id, properties={"source_chunk_id": chunk.id})
+                )
                 node_ids.add(source_id)
             if target_id not in node_ids:
-                nodes.append(GraphNode(id=target_id, properties={"source_chunk_id": chunk.id}))
+                nodes.append(
+                    GraphNode(id=target_id, properties={"source_chunk_id": chunk.id})
+                )
                 node_ids.add(target_id)
 
             relation_type = str(relation.get("type") or "RELATED_TO").upper()

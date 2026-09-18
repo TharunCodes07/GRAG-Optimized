@@ -67,8 +67,7 @@ class LlamaCppEmbeddingAdapter(EmbeddingAdapter):
             key=lambda item: int(item.get("index", 0)),
         )
         batch_vectors = [
-            [float(value) for value in item.get("embedding") or []]
-            for item in data
+            [float(value) for value in item.get("embedding") or []] for item in data
         ]
         if len(batch_vectors) != len(batch):
             raise ValueError(
@@ -94,6 +93,12 @@ class LlamaCppEmbeddingAdapter(EmbeddingAdapter):
         except (TimeoutError, socket.timeout) as exc:
             raise TimeoutError(
                 f"Timed out calling llama.cpp embeddings at {request.full_url}"
+            ) from exc
+        except urllib.error.HTTPError as exc:
+            # Preserve the server diagnosis (for example per-sequence token limits).
+            detail = exc.read().decode("utf-8", errors="replace")[:2000]
+            raise ConnectionError(
+                f"llama.cpp embeddings returned HTTP {exc.code}: {detail}"
             ) from exc
         except urllib.error.URLError as exc:
             raise ConnectionError(

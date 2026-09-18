@@ -1,156 +1,65 @@
-# Clean Run Order
+# Run the corrected experiment
 
-## 0. Verify the code
+Run commands from the repository root with Python 3.12 and the local datasets installed.
+
+## 1. Check and train
 
 ```powershell
 python -m pytest -q
+python scripts/train_relation_plan.py
+python scripts/train_capsule_rgcn.py --dataset metaqa --epochs 30
+python scripts/train_capsule_rgcn.py --dataset multihop_rag --epochs 30
 ```
 
-## 0.5. Start the optional high-throughput embedding server
+The MetaQA-specific planner is optional; document datasets need no planner training. The planner uses 30,000 stratified official training questions and 3,000 development questions. All three hops share one runtime model; inference sees question text only. Graph training exports to `artifacts/rgcn/*_corrected_v6`. The graph models are optional for the fast native-KB branch.
 
-The first production normal-GraphRAG run embeds all 134,741 MetaQA source
-facts. Ollama remains the default and needs no extra setup, but its embedding
-runner processes this corpus almost serially. On a 6 GB NVIDIA GPU, open a
-second PowerShell terminal and run:
+## 2. Development ablations, then held-out QA
+
+```powershell
+python scripts/benchmark_native_qa.py --split dev --questions 200 --anchor-strategy betweenness_coverage
+python scripts/benchmark_native_qa.py --split dev --questions 200 --anchor-strategy degree
+python scripts/benchmark_native_qa.py --split test --questions 500 --modes planned capsule_only generic
+```
+
+`planned` answers through a predicted relation sequence and rendered witness endpoints. `capsule_only` disallows all facts outside selected capsules. `generic` disables the planner. Only the first two modes attempt answers. The report separates full answer-set exact match from set F1 and any-answer retrieval hit.
+
+## 3. Model-backed baseline and document QA
+
+The local Ollama URL defaults to `http://127.0.0.1:11434` to avoid a measured Windows `localhost` connection delay. Use `--ollama-url` to override it.
+
+Start Ollama with the existing local `nomic-embed-text` and `qwen3:4b-instruct` models. For batched corpus embedding, start **one** helper in a separate terminal:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/start_batched_embedding_server.ps1
 ```
 
-Leave that terminal open. Add the following flags to evaluation/profile
-commands while it is running:
-
-```text
---embedding-backend llama_cpp --embedding-batch-size 128
-```
-
-The first run checkpoints embeddings after every 2,048 texts and persists the
-completed exact-cosine NumPy index under `artifacts/cache/vector_indexes/`.
-Interrupted runs resume from the embedding cache; later hop/test runs reuse the
-same memory-mapped source index. The measured RTX 4050 default is 128 server
-slots. If another GPU application is open, restart it with `-Parallelism 64`.
-Ollama and this server use one verified semantic cache namespace, so changing
-the local transport does not discard already-computed `nomic-embed-text`
-vectors.
-
-## 1. Train structural models
-
-Open `src/optimized_grag/notebooks/rgcn/01_train_capsule_rgcn.ipynb`.
-
-- MetaQA: the existing `metaqa_shared_graph_train` R-GCN is shared by 1/2/3-hop.
-  Do not retrain it unless its folder is missing or you intentionally change the
-  capsule-construction configuration.
-- 2Wiki and MultiHop-RAG: select each dataset cell and train once. Their removed
-  legacy artifacts were incompatible with deterministic capsule fingerprints.
-
-Run setup, exactly one dataset cell, then every remaining cell. Restart the
-kernel before selecting another dataset.
-
-If compatible R-GCN weights already exist but the v4 membership manifest is
-missing, repool without retraining:
+The helper uses the locally installed model and runtime. Its default is 16 slots, 32768 total context tokens (2048 per slot), 8192 batch tokens, and 4 CPU threads; tune explicitly for other hardware. Do not start duplicate servers on the same port. GPU warmup and the first corpus embedding pass can be slow; completed document embeddings persist across interrupted runs.
 
 ```powershell
-python scripts/repool_rgcn_artifact.py --artifact-name metaqa_shared_graph_train
+python scripts/run_grag_evaluation.py --dataset metaqa_1hop --system both --max-questions 200 --embedding-backend llama_cpp --embedding-batch-size 128 --embedding-request-workers 2
+python scripts/run_grag_evaluation.py --dataset metaqa_2hop --system both --max-questions 200 --embedding-backend llama_cpp --embedding-batch-size 128 --embedding-request-workers 2
+python scripts/run_grag_evaluation.py --dataset metaqa_3hop --system both --max-questions 200 --embedding-backend llama_cpp --embedding-batch-size 128 --embedding-request-workers 2
+python scripts/run_grag_evaluation.py --dataset multihop_rag --system both --max-questions 40 --embedding-backend llama_cpp --embedding-batch-size 128
+python scripts/run_grag_evaluation.py --dataset 2wiki --system both --max-questions 40 --embedding-backend llama_cpp --embedding-batch-size 128
 ```
 
-## 2. Build semantic capsule targets
+MetaQA uses official test questions. 2Wiki uses stratified validation rows and their deduplicated article corpus. MultiHop-RAG uses the full 609-document corpus and stable normalized-question hash partitions (80/10/10), because the local dataset has one physical question split. Retrieval evidence uses full source chunks; title-only matches do not count as supporting facts.
 
-This is persistent and resumable through the embedding cache:
+Document retrieval skips expensive co-occurrence path enumeration by default while retaining capsule source routing. Add `--document-path-search` for that ablation.
+
+Answer cardinality is a runtime contract: `auto` for ordinary questions, `set` for exhaustive lists. MetaQA presets select `set` for both systems. Override with `--answer-cardinality auto` or `--answer-cardinality set`; this setting never comes from per-question gold labels. When replaying older MetaQA reports that lack the setting, pass `--answer-cardinality set` explicitly.
+
+For a controlled same-generator comparison add `--run-generation --answer-mode llm`. For optimized symbolic answer testing use `benchmark_native_qa.py`. Always state which answer mode was measured.
+
+Default query latency includes uncached question embedding inference, traversal and context assembly. Offline indexing is reported separately. Use `--warm-query-cache` only for an explicitly labelled ablation. Use `--refresh-cache` to re-execute unchanged questions; otherwise reports may reuse stored timings. `run_config.json` records the protocol and fingerprints.
+
+Legacy projector/repool scripts and old artifact directories are retained for historical research. They are not prerequisites for this run order. The notebooks now call the shared corrected CLIs instead of maintaining separate training/evaluation implementations.
+
+## 4. Compare generation on saved contexts
 
 ```powershell
-python scripts/build_capsule_semantic_artifact.py --embedding-batch-size 8
+python scripts/evaluate_saved_generation.py --input reports/corrected_v6/documents_fast/multihop_rag_test_sample --system normal_grag --questions 20 --output reports/corrected_v6/generation/multihop_normal
+python scripts/evaluate_saved_generation.py --input reports/corrected_v6/documents_fast/multihop_rag_test_sample --system optimized_grag --questions 20 --output reports/corrected_v6/generation/multihop_optimized
 ```
 
-On a 6 GB GPU, keep the batch at 8 or lower. An unchanged rerun is a cache hit.
-
-## 3. Train the unified MetaQA query projector
-
-Open `src/optimized_grag/notebooks/projection/01_train_query_projection.ipynb`,
-run the MetaQA unified selection cell, then every remaining cell once. It mixes
-1/2/3-hop training questions and exports one projector to
-`artifacts/rgcn/metaqa_unified_vanilla_train/`.
-
-There is no hop setting at inference. The three evaluation commands below choose
-different held-out files only; all load the same model and runtime configuration.
-
-## 4. Evaluate the projector by itself
-
-Run this after projector training. It uses held-out test questions and reports
-any-positive capsule MRR/Recall plus a random-ranker baseline. Results are
-fingerprinted and cached under `reports/projection_evaluation/`.
-
-```powershell
-python scripts/evaluate_query_projection.py --dataset metaqa_1hop --max-questions 500
-python scripts/evaluate_query_projection.py --dataset metaqa_2hop --max-questions 500
-python scripts/evaluate_query_projection.py --dataset metaqa_3hop --max-questions 500
-```
-
-Run the raw semantic baseline for the learning ablation:
-
-```powershell
-python scripts/evaluate_query_projection.py --dataset metaqa_1hop --max-questions 500 --scoring-mode raw_semantic
-python scripts/evaluate_query_projection.py --dataset metaqa_2hop --max-questions 500 --scoring-mode raw_semantic
-python scripts/evaluate_query_projection.py --dataset metaqa_3hop --max-questions 500 --scoring-mode raw_semantic
-```
-
-Use `--refresh` only when you intentionally want to recompute unchanged inputs.
-
-## 5. Smoke-test all MetaQA hops
-
-```powershell
-python scripts/run_grag_evaluation.py --dataset metaqa_1hop --system both --max-hops 3 --max-questions 50
-python scripts/run_grag_evaluation.py --dataset metaqa_2hop --system both --max-hops 3 --max-questions 50
-python scripts/run_grag_evaluation.py --dataset metaqa_3hop --system both --max-hops 3 --max-questions 50
-```
-
-Optional warm stage-level latency profile:
-
-```powershell
-python scripts/profile_retrieval_latency.py --dataset metaqa_3hop --system both --questions 30
-```
-
-When using the batched server, add the backend flags from step 0.5. The profiler
-measures both complete retrieval contracts after a warm-up query; indexing time
-is reported separately.
-
-The verified fast MetaQA defaults are 11 candidate paths and 11 final paths.
-Exact linked seeds use direct bounded graph traversal, so materializing hundreds
-of speculative paths is no longer necessary. Use `--max-candidate-paths` or
-`--final-paths` only for recorded ablations and recheck retrieval quality.
-
-## 6. Run the actual held-out MetaQA test sets
-
-These use all 9,947 1-hop, 14,872 2-hop, and 14,274 3-hop test questions.
-Embeddings and completed evaluation records are cached, so interrupted runs can
-be restarted without repeating finished work.
-
-```powershell
-python scripts/run_grag_evaluation.py --dataset metaqa_1hop --system both --max-hops 3 --full-eval
-python scripts/run_grag_evaluation.py --dataset metaqa_2hop --system both --max-hops 3 --full-eval
-python scripts/run_grag_evaluation.py --dataset metaqa_3hop --system both --max-hops 3 --full-eval
-```
-
-Reports are written separately to:
-
-```text
-reports/evaluation/metaqa_1hop_vanilla_test/
-reports/evaluation/metaqa_2hop_vanilla_test/
-reports/evaluation/metaqa_3hop_vanilla_test/
-```
-
-`--max-hops 3` is one shared query-time ceiling. Normal GraphRAG uses it as
-`graph_depth`; optimized GraphRAG uses it as both evidence-path length and exact
-seed-expansion depth. Use `--max-hops 1` or `2` for controlled ablations; never
-give the systems different caps in a comparison.
-
-## 7. Evaluate the other datasets
-
-After training both their R-GCN and matching projector:
-
-```powershell
-python scripts/run_grag_evaluation.py --dataset multihop_rag --system both
-python scripts/run_grag_evaluation.py --dataset 2wiki --system both
-```
-
-For a 6 GB GPU, keep the default `--max-workers 1`. If Ollama embeddings run out
-of memory, add `--embedding-batch-size 8` or `--embedding-batch-size 4`.
+Use a report directory containing `run_config.json`, `retrieval_records.jsonl` and `query_metrics.csv`. This works across registered datasets, validates saved question IDs/answers against their source split, and uses dataset metadata only for scoring. Latency is generation-only; the first request may include model loading.

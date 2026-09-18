@@ -54,7 +54,8 @@ class FeatureStructuralEncoder:
         return _l2_normalize(raw[: self.dimension])
 
     def project_query(self, query_vector: list[float]) -> list[float]:
-        return self.projector.project(query_vector)
+        # Text coordinates have no alignment with hand-built graph statistics.
+        return []
 
 
 class TrainedStructuralEncoder:
@@ -133,7 +134,9 @@ class TrainedStructuralEncoder:
         return self.runtime_match_rate
 
     def encode_capsule(self, capsule: GraphCapsule) -> list[float]:
-        vector = self.capsule_vectors.get(capsule.id) if self.trained_space_enabled else None
+        vector = (
+            self.capsule_vectors.get(capsule.id) if self.trained_space_enabled else None
+        )
         if vector is not None:
             return vector
         # A graph/config change can legitimately create a capsule that was not
@@ -184,7 +187,9 @@ class TrainedStructuralEncoder:
         manifest = self._metadata_value(
             "capsule_rgcn_metadata.json", "projection_manifest"
         )
-        filename = manifest.split(":", 1)[0] if manifest else "capsule_rgcn_embeddings.npz"
+        filename = (
+            manifest.split(":", 1)[0] if manifest else "capsule_rgcn_embeddings.npz"
+        )
         path = self.artifact_dir / filename
         if not path.exists():
             return {}
@@ -220,7 +225,13 @@ class TrainedStructuralEncoder:
             return None
 
         class ProjectionMLP(nn.Module):
-            def __init__(self, input_dim: int, output_dim: int, hidden_dim: int = 256, dropout: float = 0.0):
+            def __init__(
+                self,
+                input_dim: int,
+                output_dim: int,
+                hidden_dim: int = 256,
+                dropout: float = 0.0,
+            ):
                 super().__init__()
                 if architecture == "identity_residual_mlp":
                     self.base = (
@@ -314,9 +325,10 @@ def cosine_similarity(left: list[float], right: list[float]) -> float:
 
 def capsule_fingerprint(capsules: list[GraphCapsule]) -> str:
     """Stable identity for the exact capsule graph used by model artifacts."""
-    digest = hashlib.sha256()
+    digest = hashlib.sha256(b"capsule_schema_6")
     for capsule in sorted(capsules, key=lambda value: value.id):
         digest.update(capsule.id.encode("utf-8", errors="replace"))
+        digest.update(capsule.summary.encode("utf-8"))
         for node_id in sorted(capsule.node_ids):
             digest.update(b"N")
             digest.update(node_id.encode("utf-8", errors="replace"))

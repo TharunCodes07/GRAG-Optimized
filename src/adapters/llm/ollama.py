@@ -13,7 +13,7 @@ from src.adapters.llm.adapter import ChatMessage, LLM, LLMResponse
 @dataclass(slots=True)
 class OllamaLLMConfig:
     model: str
-    base_url: str = "http://localhost:11434"
+    base_url: str = "http://127.0.0.1:11434"
     timeout_seconds: float = 120.0
     temperature: Optional[float] = None
     num_predict: Optional[int] = None
@@ -97,7 +97,9 @@ class OllamaLLM(LLM):
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.config.timeout_seconds) as response:
+            with urllib.request.urlopen(
+                request, timeout=self.config.timeout_seconds
+            ) as response:
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.URLError as exc:
             raise ConnectionError(f"Failed to call Ollama at {url}: {exc}") from exc
@@ -111,5 +113,6 @@ def _usage_from_ollama(raw: dict[str, Any]) -> dict[str, Any]:
         "prompt_eval_duration",
         "eval_count",
         "eval_duration",
+        "done_reason",
     )
     return {key: raw[key] for key in keys if key in raw}

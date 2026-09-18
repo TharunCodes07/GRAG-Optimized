@@ -15,7 +15,7 @@ from src.adapters.embedding.adapter import EmbeddingAdapter, EmbeddingResult
 @dataclass(slots=True)
 class OllamaEmbeddingConfig:
     model: str = "embeddinggemma"
-    base_url: str = "http://localhost:11434"
+    base_url: str = "http://127.0.0.1:11434"
     timeout_seconds: float = 120.0
     keep_alive: str | None = None
     truncate: bool | None = None
@@ -90,7 +90,9 @@ class OllamaEmbeddingAdapter(EmbeddingAdapter):
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.config.timeout_seconds) as response:
+            with urllib.request.urlopen(
+                request, timeout=self.config.timeout_seconds
+            ) as response:
                 return json.loads(response.read().decode("utf-8"))
         except (TimeoutError, socket.timeout) as exc:
             input_count = len(payload.get("input") or [])
@@ -117,7 +119,9 @@ def _usage_from_ollama(raw: dict[str, Any]) -> dict[str, Any]:
     return {key: raw[key] for key in keys if key in raw}
 
 
-def _merge_raw_responses(responses: Sequence[dict[str, Any]], fallback_model: str) -> dict[str, Any]:
+def _merge_raw_responses(
+    responses: Sequence[dict[str, Any]], fallback_model: str
+) -> dict[str, Any]:
     if not responses:
         return {"model": fallback_model}
     if len(responses) == 1:

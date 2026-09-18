@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+import hashlib
 from typing import Any
 
 from logger import get_logger
@@ -9,7 +10,7 @@ from src.compute_eval import ComputeTracker, NoopComputeTracker
 from src.g_rag.extractors import EntityRelationExtractor, SimpleEntityRelationExtractor
 from src.helpers import Document, TextChunker, normalize_documents
 from src.optimized_grag.graph import LocalGraph
-from src.optimized_grag.graph_construction.fallbacks import build_document_chain_graph, slug_id
+from src.optimized_grag.graph_construction.fallbacks import build_document_chain_graph
 from src.optimized_grag.graph_construction.types import (
     ConstructedChunkGraph,
     GraphConstructionConfig,
@@ -54,7 +55,9 @@ class DocumentGraphConstructor:
         graph = LocalGraph()
         chunk_graphs: list[ConstructedChunkGraph] = []
         previous_chunk_by_document: dict[str, str] = {}
-        with self.instrumentation.track("graph_construction.extract_graph", {"chunks": len(chunks)}):
+        with self.instrumentation.track(
+            "graph_construction.extract_graph", {"chunks": len(chunks)}
+        ):
             for chunk in chunks:
                 extraction = self.extractor.extract(chunk)
                 nodes = list(extraction.nodes)
@@ -65,7 +68,9 @@ class DocumentGraphConstructor:
                         chunk=chunk,
                         chunk_node_id=chunk_node.id,
                         entity_nodes=extraction.nodes,
-                        previous_chunk_id=previous_chunk_by_document.get(chunk.document_id),
+                        previous_chunk_id=previous_chunk_by_document.get(
+                            chunk.document_id
+                        ),
                     )
                     previous_chunk_by_document[chunk.document_id] = chunk_node.id
                     nodes = [chunk_node, *nodes]
@@ -92,7 +97,9 @@ class DocumentGraphConstructor:
             self.config.fallback_to_document_chain
             and len(graph.edges) < self.config.min_extracted_edges
         ):
-            graph = build_document_chain_graph(normalized_documents, dataset_name=dataset_name)
+            graph = build_document_chain_graph(
+                normalized_documents, dataset_name=dataset_name
+            )
             source = "document_fallback_chain"
             fallback_used = True
 
@@ -203,9 +210,9 @@ def build_training_graph(
 
 
 def _chunk_node(chunk: Any, dataset_name: str) -> GraphNode:
-    preview = " ".join(chunk.text.split())[:700]
+    document_key = hashlib.sha256(str(chunk.document_id).encode("utf-8")).hexdigest()
     return GraphNode(
-        id=f"chunk:{slug_id(chunk.id, 'chunk')}",
+        id=f"chunk:{document_key}:{chunk.index}",
         labels=("Chunk",),
         properties={
             "dataset": dataset_name,
@@ -213,7 +220,10 @@ def _chunk_node(chunk: Any, dataset_name: str) -> GraphNode:
             "source_document_id": chunk.document_id,
             "source_chunk_id": chunk.id,
             "chunk_index": chunk.index,
-            "text": preview,
+            "text": chunk.text,
+            "title": chunk.metadata.get("title"),
+            "url": chunk.metadata.get("url"),
+            "sentence_ids": chunk.metadata.get("sentence_ids", []),
         },
     )
 

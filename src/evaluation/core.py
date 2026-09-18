@@ -9,9 +9,9 @@ from typing import Any, Iterable, Sequence
 
 from src.adapters.datasets.base import DatasetBundle, EvaluationSample
 
-EVALUATION_SCHEMA_VERSION = 3
+EVALUATION_SCHEMA_VERSION = 6
 DEFAULT_RECALL_K = (1, 3, 5, 10, 20)
-_TOKEN_RE = re.compile(r"[a-z0-9]+")
+_TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
 _BOOLEAN = {"yes", "no"}
 
 
@@ -73,7 +73,8 @@ class RetrievalRecord:
             context_text=str(value.get("context_text") or ""),
             generated_answer=str(value.get("generated_answer") or ""),
             evidence_units=[
-                EvidenceUnit.from_dict(unit) for unit in value.get("evidence_units") or []
+                EvidenceUnit.from_dict(unit)
+                for unit in value.get("evidence_units") or []
             ],
             capsule_ids=[str(value) for value in value.get("capsule_ids") or []],
             seed_node_ids=[str(value) for value in value.get("seed_node_ids") or []],
@@ -86,10 +87,11 @@ class RetrievalRecord:
 class GoldEvidenceItem:
     identifiers: set[str] = field(default_factory=set)
     texts: list[str] = field(default_factory=list)
+    require_text: bool = False
 
 
 def normalize_text(value: object) -> str:
-    return " ".join(_TOKEN_RE.findall(str(value).lower()))
+    return " ".join(_TOKEN_RE.findall(str(value).casefold()))
 
 
 def answer_kind(answers: Sequence[str]) -> str:
@@ -103,14 +105,16 @@ def answer_kind(answers: Sequence[str]) -> str:
 
 def exact_match(prediction: str, answers: Sequence[str]) -> float | None:
     if not prediction.strip():
-        return None
+        return 0.0
     normalized_prediction = normalize_text(prediction)
-    return float(any(normalized_prediction == normalize_text(answer) for answer in answers))
+    return float(
+        any(normalized_prediction == normalize_text(answer) for answer in answers)
+    )
 
 
 def token_f1(prediction: str, answers: Sequence[str]) -> float | None:
     if not prediction.strip():
-        return None
+        return 0.0
     prediction_tokens = normalize_text(prediction).split()
     if not prediction_tokens:
         return 0.0
@@ -129,8 +133,10 @@ def token_f1(prediction: str, answers: Sequence[str]) -> float | None:
 
 
 def boolean_accuracy(prediction: str, answers: Sequence[str]) -> float | None:
-    if answer_kind(answers) != "boolean" or not prediction.strip():
+    if answer_kind(answers) != "boolean":
         return None
+    if not prediction.strip():
+        return 0.0
     predicted = _extract_boolean(prediction)
     if predicted is None:
         return 0.0
@@ -142,11 +148,16 @@ def context_answer_recall(context: str, answers: Sequence[str]) -> float | None:
     if answer_kind(answers) != "span":
         return None
     haystack = normalize_text(context)
-    return float(any(normalize_text(answer) in haystack for answer in answers if answer))
+    return float(any(contains_phrase(haystack, answer) for answer in answers))
 
 
 def gold_evidence_items(sample: EvaluationSample) -> list[GoldEvidenceItem]:
     metadata = sample.metadata
+    if metadata.get("supporting_sentences"):
+        return [
+            GoldEvidenceItem(texts=[str(item["text"])], require_text=True)
+            for item in metadata["supporting_sentences"]
+        ]
     evidence_list = metadata.get("evidence_list") or []
     if evidence_list:
         result = []
@@ -163,7 +174,14 @@ def gold_evidence_items(sample: EvaluationSample) -> list[GoldEvidenceItem]:
                 for value in (evidence.get("title"), evidence.get("fact"))
                 if value
             ]
-            result.append(GoldEvidenceItem(identifiers=identifiers, texts=texts))
+            fact = str(evidence.get("fact") or "")
+            result.append(
+                GoldEvidenceItem(
+                    identifiers=identifiers,
+                    texts=[fact] if fact else texts,
+                    require_text=bool(fact),
+                )
+            )
         return result
 
     supporting = metadata.get("supporting_facts") or {}
@@ -199,6 +217,25 @@ def evaluate_record(
     recall_k: Sequence[int] = DEFAULT_RECALL_K,
 ) -> dict[str, Any]:
     gold_items = gold_evidence_items(sample)
+    prediction = record.generated_answer
+    if (
+        sample.metadata.get("answer_semantics") != "set"
+        and sample.metadata.get("dataset") != "MetaQA"
+    ):
+        values = parse_answer_values(prediction)
+        if not values and prediction.strip():
+            try:
+                structured = json.loads(_strip_json_fence(prediction))
+                explicit_abstention = structured == [] or (
+                    isinstance(structured, dict) and structured.get("answers") == []
+                )
+            except (ValueError, TypeError):
+                explicit_abstention = False
+            if explicit_abstention:
+                values = ["insufficient information"]
+        prediction = (
+            values[0] if len(values) == 1 else ("; ".join(values) if values else "")
+        )
     row: dict[str, Any] = {
         "system": record.system,
         "sample_id": sample.id,
@@ -215,14 +252,15 @@ def evaluate_record(
         "context_answer_recall": context_answer_recall(
             record.context_text, sample.answers
         ),
-        "exact_match": exact_match(record.generated_answer, sample.answers),
-        "token_f1": token_f1(record.generated_answer, sample.answers),
-        "boolean_accuracy": boolean_accuracy(
-            record.generated_answer, sample.answers
-        ),
+        "exact_match": exact_match(prediction, sample.answers),
+        "token_f1": token_f1(prediction, sample.answers),
+        "boolean_accuracy": boolean_accuracy(prediction, sample.answers),
         "supporting_evidence_recall": _evidence_recall(
             gold_items, record.evidence_units
         ),
+        "evidence_label_kind": "answer_endpoint_proxy"
+        if sample.metadata.get("dataset") == "MetaQA"
+        else "annotated_source_fact",
         "evidence_mrr": _evidence_mrr(gold_items, record.evidence_units),
         "generated_answer": record.generated_answer,
         "context_text": record.context_text,
@@ -246,6 +284,40 @@ def evaluate_record(
         row[f"capsule_recall_at_{k}"] = _identifier_recall(
             relevant_capsules, record.capsule_ids[:k]
         )
+    attempted = bool(
+        record.details.get("generation_attempted", bool(record.generated_answer))
+    )
+    row["generation_attempted"] = attempted
+    if not attempted:
+        for key in ("exact_match", "token_f1", "boolean_accuracy"):
+            row[key] = None
+    matches = [
+        contains_phrase(record.context_text, a)
+        for a in sample.answers
+        if normalize_text(a)
+    ]
+    if answer_kind(sample.answers) == "span":
+        row["context_answer_set_recall"] = (
+            sum(matches) / len(matches) if matches else 0.0
+        )
+        row["context_all_answers_hit"] = float(bool(matches) and all(matches))
+    if (
+        sample.metadata.get("answer_semantics") == "set"
+        or sample.metadata.get("dataset") == "MetaQA"
+    ):
+        scores = (
+            answer_set_scores(record.generated_answer, sample.answers)
+            if attempted
+            else dict.fromkeys(("precision", "recall", "f1", "exact_match"), None)
+        )
+        row.update({f"answer_set_{k}": v for k, v in scores.items()})
+        row["exact_match"] = scores["exact_match"]
+        row["token_f1"] = None  # Alternative-string F1 is undefined for answer sets.
+    if sample.metadata.get("dataset") == "MetaQA":
+        row.update(supported_graph_answers(sample, record))
+    row["evidence_granularity"] = record.details.get(
+        "evidence_granularity", "unspecified"
+    )
     return row
 
 
@@ -257,16 +329,24 @@ def summarize_metrics(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
             for key, value in row.items()
             if isinstance(value, (int, float))
             and not isinstance(value, bool)
-            and key not in {"context_chars", "retrieved_units", "selected_capsules", "linked_seeds"}
+            and key
+            not in {
+                "context_chars",
+                "retrieved_units",
+                "selected_capsules",
+                "linked_seeds",
+            }
         }
     )
     means = {
-        metric: _mean([row.get(metric) for row in rows])
-        for metric in metric_names
+        metric: _mean([row.get(metric) for row in rows]) for metric in metric_names
     }
     means.update(
         {
             "queries": len(rows),
+            "metric_denominators": {
+                m: sum(r.get(m) is not None for r in rows) for m in metric_names
+            },
             "latency_p50_seconds": _percentile(
                 [row.get("latency_seconds") for row in rows], 0.50
             ),
@@ -275,9 +355,15 @@ def summarize_metrics(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
             ),
             "mean_context_chars": _mean([row.get("context_chars") for row in rows]),
             "mean_retrieved_units": _mean([row.get("retrieved_units") for row in rows]),
-            "mean_selected_capsules": _mean([row.get("selected_capsules") for row in rows]),
-            "cache_hit_rate": _mean([float(bool(row.get("cache_hit"))) for row in rows]),
-            "answer_kind_counts": dict(Counter(str(row.get("answer_kind")) for row in rows)),
+            "mean_selected_capsules": _mean(
+                [row.get("selected_capsules") for row in rows]
+            ),
+            "cache_hit_rate": _mean(
+                [float(bool(row.get("cache_hit"))) for row in rows]
+            ),
+            "answer_kind_counts": dict(
+                Counter(str(row.get("answer_kind")) for row in rows)
+            ),
         }
     )
     return means
@@ -291,10 +377,19 @@ def fingerprint_bundle(
     digest.update(f"schema:{EVALUATION_SCHEMA_VERSION}|dataset:{bundle.name}".encode())
     for document in bundle.documents:
         digest.update(document.id.encode("utf-8", errors="replace"))
-        digest.update(hashlib.sha256(document.text.encode("utf-8", errors="replace")).digest())
+        digest.update(
+            hashlib.sha256(document.text.encode("utf-8", errors="replace")).digest()
+        )
+        digest.update(
+            json.dumps(
+                document.metadata, sort_keys=True, ensure_ascii=False, default=str
+            ).encode("utf8")
+        )
     for node in sorted(bundle.graph_nodes, key=lambda value: value.id):
         digest.update(node.id.encode("utf-8", errors="replace"))
-        digest.update(str(node.properties.get("name") or "").encode("utf-8", errors="replace"))
+        digest.update(
+            str(node.properties.get("name") or "").encode("utf-8", errors="replace")
+        )
     for edge in sorted(bundle.graph_edges, key=lambda value: value.id):
         digest.update(
             f"{edge.id}|{edge.source_id}|{edge.type}|{edge.target_id}".encode(
@@ -304,7 +399,7 @@ def fingerprint_bundle(
     for sample in samples:
         digest.update(
             json.dumps(
-                [sample.id, sample.question, sample.answers],
+                [sample.id, sample.question, sample.answers, sample.metadata],
                 ensure_ascii=False,
                 separators=(",", ":"),
             ).encode("utf-8")
@@ -337,7 +432,9 @@ def _evidence_recall(
 ) -> float | None:
     if not gold_items:
         return None
-    recalled = sum(any(_unit_matches(item, unit) for unit in units) for item in gold_items)
+    recalled = sum(
+        any(_unit_matches(item, unit) for unit in units) for item in gold_items
+    )
     return recalled / len(gold_items)
 
 
@@ -365,12 +462,12 @@ def _unit_matches(item: GoldEvidenceItem, unit: EvidenceUnit) -> bool:
         )
         if value
     }
-    if item.identifiers & ({unit_id} | aliases):
+    if not item.require_text and item.identifiers & ({unit_id} | aliases):
         return True
     haystack = normalize_text(unit.text)
     for text in item.texts:
         needle = normalize_text(text)
-        if len(needle) >= 4 and needle in haystack:
+        if needle and contains_phrase(haystack, needle):
             return True
     return False
 
@@ -382,7 +479,7 @@ def _answer_recall_at_k(
     if answer_kind(answers) != "span":
         return None
     haystack = normalize_text(" ".join(unit.text for unit in units))
-    return float(any(normalize_text(answer) in haystack for answer in answers if answer))
+    return float(any(contains_phrase(haystack, answer) for answer in answers))
 
 
 def _identifier_recall(gold: Sequence[str], retrieved: Sequence[str]) -> float | None:
@@ -429,3 +526,90 @@ def _jsonable(value: Any) -> Any:
     if isinstance(value, (str, int, float, bool)) or value is None:
         return value
     return str(value)
+
+
+def contains_phrase(text: str, phrase: str) -> bool:
+    needle = normalize_text(phrase)
+    return bool(needle) and (" " + needle + " ") in (" " + normalize_text(text) + " ")
+
+
+def _strip_json_fence(prediction: str) -> str:
+    return (
+        prediction.strip()
+        .removeprefix("```json")
+        .removeprefix("```")
+        .removesuffix("```")
+        .strip()
+    )
+
+
+def parse_answer_values(prediction: str) -> list[str]:
+    cleaned = _strip_json_fence(prediction)
+    try:
+        parsed = json.loads(cleaned)
+        if isinstance(parsed, dict):
+            parsed = parsed.get("answers", [])
+        values = parsed if isinstance(parsed, list) else [str(parsed)]
+    except (ValueError, TypeError):
+        values = re.split(r"[;\n]|\s*\|\s*", cleaned) if cleaned else []
+    return [str(v) for v in values if v is not None]
+
+
+def answer_set_scores(prediction: str, answers: Sequence[str]) -> dict[str, float]:
+    values = parse_answer_values(prediction)
+    predicted = {normalize_text(v) for v in values if normalize_text(v)}
+    gold = {normalize_text(v) for v in answers if normalize_text(v)}
+    overlap = len(predicted & gold)
+    precision, recall = overlap / max(len(predicted), 1), overlap / max(len(gold), 1)
+    return {
+        "precision": precision,
+        "recall": recall,
+        "f1": 2 * precision * recall / max(precision + recall, 1e-12),
+        "exact_match": float(predicted == gold),
+    }
+
+
+def supported_graph_answers(
+    sample: EvaluationSample, record: RetrievalRecord
+) -> dict[str, float | None]:
+    from src.adapters.datasets.metaqa_schema import directed_relations
+    from src.adapters.datasets.metaqa import _entity_id
+
+    plan = directed_relations(str(sample.metadata.get("question_type") or ""))
+    seed_match = re.search(r"\[([^\]]+)\]", sample.question)
+    if not plan or not seed_match:
+        return {
+            "supported_answer_hit": None,
+            "supported_answer_recall": None,
+            "supported_all_answers_hit": None,
+        }
+    adjacency = {}
+    for unit in record.evidence_units:
+        triple = unit.metadata.get("triple")
+        if not triple:
+            continue
+        source, relation, target = triple
+        adjacency.setdefault((source, relation, "out"), set()).add(target)
+        adjacency.setdefault((target, relation, "in"), set()).add(source)
+    seed = _entity_id(seed_match.group(1))
+    frontier = {(seed, frozenset())}
+    for relation, direction in plan:
+        next_frontier = set()
+        for node, used in frontier:
+            for neighbor in adjacency.get((node, relation, direction), ()):
+                fact = (
+                    (node, relation, neighbor)
+                    if direction == "out"
+                    else (neighbor, relation, node)
+                )
+                if fact not in used:
+                    next_frontier.add((neighbor, used | {fact}))
+        frontier = next_frontier
+    endpoints = {node for node, _ in frontier}
+    gold = {_entity_id(a) for a in sample.answers}
+    matched = endpoints & gold
+    return {
+        "supported_answer_hit": float(bool(matched)),
+        "supported_answer_recall": len(matched) / max(len(gold), 1),
+        "supported_all_answers_hit": float(bool(gold) and gold <= endpoints),
+    }

@@ -1,3 +1,5 @@
+> Schema-6 update: this detailed document describes the earlier architecture. The current run order and model attribution are in the repository-root `Run.md` and `README.md`. The notebooks now delegate to shared corrected CLIs; old reported metrics and projector instructions are historical.
+
 # Optimized GraphRAG Models
 
 The model layer gives optimized GraphRAG structural awareness. Text embeddings tell us what a capsule is about. Graph embeddings tell us how a capsule is organized. Query projection connects the user's text question to the graph embedding space.

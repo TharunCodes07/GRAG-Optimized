@@ -5,7 +5,7 @@ from typing import Any
 
 from src.adapters.storage.graph_store import GraphNeighborhood
 from src.adapters.storage.vector_store import VectorSearchResult
-from src.helpers.documents import Chunk, Document
+from src.helpers.documents import Chunk as Chunk, Document as Document
 
 
 @dataclass(slots=True)
@@ -21,10 +21,15 @@ class GraphRAGConfig:
     ranked_graph_limit: int = 120
     index_batch_size: int = 512
     max_context_chars: int = 12_000
+    answer_cardinality: str = "auto"
     system_prompt: str = (
         "You answer questions using only the supplied vector and graph context. "
-        "If the context is insufficient, say what is missing."
+        "Follow the requested answer format; return an empty answer list when evidence is insufficient."
     )
+
+    def __post_init__(self) -> None:
+        if self.answer_cardinality not in {"auto", "set"}:
+            raise ValueError("answer_cardinality must be auto or set")
 
 
 @dataclass(slots=True)

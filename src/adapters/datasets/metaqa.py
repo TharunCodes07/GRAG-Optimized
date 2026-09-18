@@ -10,6 +10,7 @@ from src.adapters.datasets.base import DatasetAdapter, DatasetBundle, Evaluation
 from src.adapters.datasets.paths import resolve_dataset_root
 from src.adapters.storage.graph_store import GraphEdge, GraphNode
 from src.helpers import Document
+from src.adapters.datasets.sampling import stratified_sample
 
 
 @dataclass(slots=True)
@@ -18,6 +19,7 @@ class MetaQADatasetConfig:
     hop: str = "1-hop"
     variant: str = "vanilla"
     split: str = "train"
+    sample_seed: int = 42
 
 
 class MetaQADatasetAdapter(DatasetAdapter):
@@ -76,7 +78,11 @@ class MetaQADatasetAdapter(DatasetAdapter):
                     source_id=subject_id,
                     target_id=object_id,
                     type=_relation_id(relation),
-                    properties={"dataset": "MetaQA", "relation": relation},
+                    properties={
+                        "dataset": "MetaQA",
+                        "relation": relation,
+                        "source_document_id": f"metaqa:kb:{index}",
+                    },
                 )
             )
             documents.append(
@@ -93,7 +99,7 @@ class MetaQADatasetAdapter(DatasetAdapter):
             )
 
         eval_samples = []
-        for index, line in enumerate(_read_limited_lines(qa_path, limit_eval_samples)):
+        for index, line in enumerate(_read_limited_lines(qa_path, None)):
             if "\t" not in line:
                 continue
             question, answers = line.split("\t", 1)
@@ -108,10 +114,17 @@ class MetaQADatasetAdapter(DatasetAdapter):
                         "variant": self.config.variant,
                         "split": self.config.split,
                         "question_type": qtypes[index] if index < len(qtypes) else None,
+                        "answer_semantics": "set",
                     },
                 )
             )
 
+        eval_samples = stratified_sample(
+            eval_samples,
+            limit_eval_samples,
+            key=lambda s: s.metadata.get("question_type") or "",
+            seed=self.config.sample_seed,
+        )
         self._logger.info(
             "loaded MetaQA documents=%s eval_samples=%s graph_nodes=%s graph_edges=%s",
             len(documents),
@@ -132,6 +145,8 @@ class MetaQADatasetAdapter(DatasetAdapter):
                 "hop": self.config.hop,
                 "variant": self.config.variant,
                 "split": self.config.split,
+                "sampling": "stratified_proportional_v1",
+                "sample_seed": self.config.sample_seed,
             },
         )
 
@@ -156,7 +171,8 @@ def _find_metaqa_file(root: Path, *parts: str) -> Optional[Path]:
     matches = sorted(
         candidate
         for candidate in root.rglob(parts[-1])
-        if candidate.is_file() and candidate.parts[-len(expected_suffix) :] == expected_suffix
+        if candidate.is_file()
+        and candidate.parts[-len(expected_suffix) :] == expected_suffix
     )
     return matches[0] if matches else None
 
@@ -175,7 +191,7 @@ def _read_limited_lines(path: Path, limit: Optional[int]) -> list[str]:
     if not path.exists():
         raise FileNotFoundError(path)
     lines = []
-    with path.open("r", encoding="utf-8", errors="replace") as file:
+    with path.open("r", encoding="utf-8") as file:
         for line in file:
             stripped = line.strip()
             if stripped:

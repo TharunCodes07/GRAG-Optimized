@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import re
+import json
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from logger import get_logger
+from src.helpers.qa_prompt import evidence_qa_prompt, QA_PROMPT_VERSION
 from src.adapters.embedding import EmbeddingAdapter
 from src.adapters.llm import LLM
 from src.adapters.storage.graph_store import GraphEdge, GraphNode, GraphStore
@@ -15,10 +17,22 @@ from src.g_rag.extractors import EntityRelationExtractor, SimpleEntityRelationEx
 from src.helpers import Chunk, Document, normalize_documents
 from src.optimized_grag.config import OptimizedGraphRAGConfig
 from src.optimized_grag.graph import LocalGraph
-from src.optimized_grag.graph_construction import DocumentGraphConstructor, GraphConstructionConfig
-from src.optimized_grag.graph_updates import GraphUpdateConfig, GraphUpdateManager, GraphUpdateReport
+from src.optimized_grag.graph_construction import (
+    DocumentGraphConstructor,
+    GraphConstructionConfig,
+)
+from src.optimized_grag.graph_updates import (
+    GraphUpdateConfig,
+    GraphUpdateManager,
+    GraphUpdateReport,
+)
+from pathlib import Path
+from src.optimized_grag.models.relation_plan import RelationPlanModel
 from src.optimized_grag.models import FeatureStructuralEncoder, StructuralEncoder
-from src.optimized_grag.partitioning import CapsuleCandidate, CapsuleConstructionPipeline
+from src.optimized_grag.partitioning import (
+    CapsuleCandidate,
+    CapsuleConstructionPipeline,
+)
 from src.optimized_grag.retrieval import (
     BoundedLocalPathSearcher,
     CapsuleIndex,
@@ -70,6 +84,12 @@ class OptimizedGraphRAG:
         self.llm = llm
         self.extractor = extractor or SimpleEntityRelationExtractor()
         self.config = config or OptimizedGraphRAGConfig()
+        if self.config.retrieval_scope not in {
+            "capsules",
+            "capsules_with_portals",
+            "full_graph",
+        }:
+            raise ValueError("Unknown retrieval scope")
         self.instrumentation = instrumentation or NoopComputeTracker()
         self.structural_encoder = structural_encoder or FeatureStructuralEncoder()
         construction_config = GraphConstructionConfig(
@@ -83,6 +103,15 @@ class OptimizedGraphRAG:
             instrumentation=self.instrumentation,
         )
         self.local_graph = LocalGraph()
+        artifact = self.config.relation_plan_artifact
+        self.relation_planner = (
+            RelationPlanModel(artifact)
+            if artifact
+            and Path(artifact).with_suffix(".npz").exists()
+            and Path(artifact).with_suffix(".json").exists()
+            else None
+        )
+        self.native_graph_only = False
         self.capsule_index = CapsuleIndex(structural_encoder=self.structural_encoder)
         self.capsule_pipeline = CapsuleConstructionPipeline(
             config=self.config,
@@ -154,11 +183,17 @@ class OptimizedGraphRAG:
                 )
 
             if vector_documents:
-                with self.instrumentation.track("optimized.embed_chunks", {"chunks": len(vector_documents)}):
-                    vectors = self.embedding_adapter.embed_texts([document.text for document in vector_documents]).vectors
+                with self.instrumentation.track(
+                    "optimized.embed_chunks", {"chunks": len(vector_documents)}
+                ):
+                    vectors = self.embedding_adapter.embed_documents(
+                        [document.text for document in vector_documents]
+                    ).vectors
                 for document, vector in zip(vector_documents, vectors):
                     document.vector = vector
-                with self.instrumentation.track("optimized.upsert_vectors", {"vectors": len(vector_documents)}):
+                with self.instrumentation.track(
+                    "optimized.upsert_vectors", {"vectors": len(vector_documents)}
+                ):
                     self.vector_store.upsert_many(vector_documents)
                 report.vectors = len(vector_documents)
 
@@ -193,11 +228,13 @@ class OptimizedGraphRAG:
         dataset_name: str = "documents",
         config: GraphUpdateConfig | None = None,
     ) -> GraphUpdateReport:
-        return self.graph_updater.apply_documents(
+        report = self.graph_updater.apply_documents(
             documents,
             dataset_name=dataset_name,
             config=config,
         )
+        self._refresh_after_update(report)
+        return report
 
     def update_graph(
         self,
@@ -206,37 +243,75 @@ class OptimizedGraphRAG:
         edges: Iterable[GraphEdge] = (),
         config: GraphUpdateConfig | None = None,
     ) -> GraphUpdateReport:
-        return self.graph_updater.apply_graph(nodes=nodes, edges=edges, config=config)
+        report = self.graph_updater.apply_graph(nodes=nodes, edges=edges, config=config)
+        self._refresh_after_update(report)
+        return report
+
+    def _refresh_after_update(self, report):
+        self.native_graph_only = not any(
+            "Chunk" in n.labels for n in self.local_graph.nodes.values()
+        )
+        self.path_searcher.prepare_graph(self.local_graph)
+        report.details["path_index_refreshed"] = True
 
     def rebuild_capsules(self, report: OptimizedIndexingReport | None = None) -> None:
+        self.native_graph_only = not any(
+            "Chunk" in n.labels for n in self.local_graph.nodes.values()
+        )
         with self.instrumentation.track(
             "optimized.rebuild_capsules",
-            {"nodes": len(self.local_graph.nodes), "edges": len(self.local_graph.edges)},
+            {
+                "nodes": len(self.local_graph.nodes),
+                "edges": len(self.local_graph.edges),
+            },
         ):
             result = self.capsule_pipeline.build(self.local_graph)
         artifact_match_rate = None
         bind_capsules = getattr(self.structural_encoder, "bind_capsules", None)
         if callable(bind_capsules):
             artifact_match_rate = bind_capsules(result.capsules)
-        with self.instrumentation.track("optimized.index_capsules", {"capsules": len(result.capsules)}):
+        with self.instrumentation.track(
+            "optimized.index_capsules", {"capsules": len(result.capsules)}
+        ):
             self.capsule_index.build(
                 capsules=result.capsules,
                 embedding_adapter=self.embedding_adapter,
                 supergraph=result.supergraph,
+                semantic_routing=not (
+                    self.native_graph_only and self.config.exact_seed_capsule_routing
+                ),
             )
         with self.instrumentation.track(
             "optimized.prepare_path_index",
-            {"nodes": len(self.local_graph.nodes), "edges": len(self.local_graph.edges)},
+            {
+                "nodes": len(self.local_graph.nodes),
+                "edges": len(self.local_graph.edges),
+            },
         ):
-            self.path_searcher.prepare_graph(self.local_graph)
+            indexed_edges = None
+            if self.config.retrieval_scope != "full_graph":
+                indexed_edges = {
+                    e.id for c in result.capsules for e in c.edges
+                } | result.supergraph.portal_edge_ids
+                if indexed_edges != set(self.local_graph.edges):
+                    raise RuntimeError(
+                        "Capsules plus portals do not cover the authoritative graph"
+                    )
+            self.path_searcher.prepare_graph(self.local_graph, edge_ids=indexed_edges)
         if report is not None:
             report.capsules = len(result.capsules)
-            report.capsule_edges = sum(len(neighbors) for neighbors in result.supergraph.adjacency.values()) // 2
+            report.capsule_edges = (
+                sum(
+                    len(neighbors) for neighbors in result.supergraph.adjacency.values()
+                )
+                // 2
+            )
             report.details["capsule_build"] = result.metadata
             report.details["capsule_index"] = {
                 "retrieval_mode": self.capsule_index.retrieval_mode,
                 "summary_embeddings_skipped": (
                     self.capsule_index.retrieval_mode.startswith("trained_")
+                    or self.capsule_index.retrieval_mode == "exact_entity_only"
                 ),
             }
             if artifact_match_rate is not None:
@@ -252,17 +327,38 @@ class OptimizedGraphRAG:
                 )
 
     def retrieve(self, question: str) -> OptimizedRetrievedContext:
+        metric_start = len(getattr(self.instrumentation, "metrics", []))
         query_chunk = Chunk(id="query", document_id="query", text=question, index=0)
-        with self.instrumentation.track("optimized.embed_query", {"chars": len(question)}):
-            query_vector = self.embedding_adapter.embed_text(question)
 
-        with self.instrumentation.track("optimized.extract_query_entities", {"chars": len(question)}):
+        with self.instrumentation.track(
+            "optimized.extract_query_entities", {"chars": len(question)}
+        ):
             extraction = self.extractor.extract(query_chunk)
-        query_entities = [node.properties.get("name") or node.id for node in extraction.nodes]
-        seed_node_ids = [node.id for node in extraction.nodes if node.id in self.local_graph.nodes]
+        query_entities = [
+            node.properties.get("name") or node.id for node in extraction.nodes
+        ]
+        seed_node_ids = [
+            node.id for node in extraction.nodes if node.id in self.local_graph.nodes
+        ]
 
-        with self.instrumentation.track("optimized.route_capsules", {"candidates": self.config.first_stage_candidate_capsules}):
-            if self.config.exact_seed_capsule_routing and seed_node_ids:
+        with self.instrumentation.track(
+            "optimized.embed_query", {"chars": len(question)}
+        ):
+            query_vector = (
+                []
+                if self.native_graph_only and self.config.exact_seed_capsule_routing
+                else self.embedding_adapter.embed_query(question)
+            )
+
+        with self.instrumentation.track(
+            "optimized.route_capsules",
+            {"candidates": self.config.first_stage_candidate_capsules},
+        ):
+            if (
+                self.native_graph_only
+                and self.config.exact_seed_capsule_routing
+                and seed_node_ids
+            ):
                 selected_capsules = self.capsule_index.exact_seed_candidates(
                     seed_node_ids=seed_node_ids,
                     limit=self.config.top_k_capsules,
@@ -277,31 +373,86 @@ class OptimizedGraphRAG:
                     first_stage_limit=self.config.first_stage_candidate_capsules,
                     top_k=self.config.top_k_capsules,
                 )
-                capsule_route_mode = "learned_projection_fallback"
+                capsule_route_mode = self.capsule_index.retrieval_mode
 
-        with self.instrumentation.track("optimized.bounded_path_search", {"capsules": len(selected_capsules)}):
-            paths = self.path_searcher.search(
-                capsules=[candidate.capsule for candidate in selected_capsules],
-                seed_node_ids=seed_node_ids,
-                query_terms=_query_terms(question),
-                seed_graph=self.local_graph,
+        with self.instrumentation.track(
+            "optimized.bounded_path_search", {"capsules": len(selected_capsules)}
+        ):
+            planned = (
+                self.relation_planner.predict(question, 1)
+                if self.relation_planner and self.native_graph_only and seed_node_ids
+                else []
             )
+            paths = []
+            allowed_edges = None
+            if self.config.retrieval_scope == "capsules":
+                allowed_edges = {
+                    e.id for c in selected_capsules for e in c.capsule.edges
+                }
+            if planned and planned[0][1] >= self.config.plan_confidence_threshold:
+                paths = self.path_searcher.search_plan(
+                    self.local_graph,
+                    seed_node_ids,
+                    planned[0][0],
+                    confidence=planned[0][1],
+                    allowed_edge_ids=allowed_edges,
+                )
+            if not paths and (
+                self.native_graph_only or self.config.document_path_search
+            ):
+                paths = self.path_searcher.search(
+                    capsules=[candidate.capsule for candidate in selected_capsules],
+                    seed_node_ids=seed_node_ids,
+                    query_terms=_query_terms(question),
+                    seed_graph=self.local_graph
+                    if self.config.retrieval_scope != "capsules"
+                    else None,
+                )
+            elif not self.native_graph_only and not self.config.document_path_search:
+                # Co-occurrence paths are not semantic facts. Document QA uses
+                # capsule membership and source text without enumerating these walks.
+                self.path_searcher.last_search_mode = "document_sources"
 
-        with self.instrumentation.track("optimized.build_context", {"paths": len(paths)}):
+        dense_snippets = []
+        if query_vector and not self.native_graph_only:
+            with self.instrumentation.track("optimized.dense_sources"):
+                for hit in self.vector_store.search(
+                    query_vector, limit=self.config.dense_source_candidates
+                ):
+                    doc = hit.document
+                    dense_snippets.append(
+                        SourceSnippet(
+                            id=doc.id,
+                            text=" ".join(doc.text.split()),
+                            score=hit.score,
+                            capsule_id="dense",
+                            document_id=doc.metadata.get("document_id"),
+                            chunk_id=doc.id,
+                            metadata=dict(doc.metadata),
+                        )
+                    )
+        with self.instrumentation.track(
+            "optimized.build_context", {"paths": len(paths)}
+        ):
             built_context = self.context_builder.build(
                 query=question,
                 candidates=selected_capsules,
                 paths=paths,
+                extra_snippets=dense_snippets,
             )
 
         return OptimizedRetrievedContext(
             question=question,
             selected_capsules=selected_capsules,
-            evidence_paths=paths,
+            evidence_paths=built_context.paths,
             source_snippets=built_context.source_snippets,
             context_text=built_context.text,
             seed_node_ids=seed_node_ids,
             details={
+                "stage_ms": {
+                    m.stage: m.elapsed_ms
+                    for m in getattr(self.instrumentation, "metrics", [])[metric_start:]
+                },
                 "query_entities": query_entities,
                 "candidate_capsules": self.config.first_stage_candidate_capsules,
                 "top_k_capsules": self.config.top_k_capsules,
@@ -314,33 +465,77 @@ class OptimizedGraphRAG:
                     {
                         seed_id
                         for candidate in selected_capsules
-                        for seed_id in (candidate.metadata.get("matched_seed_ids") or [])
+                        for seed_id in (
+                            candidate.metadata.get("matched_seed_ids") or []
+                        )
                     }
                 ),
                 "ranked_source_ids": [
                     snippet.document_id or snippet.chunk_id or snippet.id
                     for snippet in built_context.source_snippets
                 ],
+                "retrieval_scope": self.config.retrieval_scope,
+                "portal_edges_rendered": len(
+                    {e.id for p in built_context.paths for e in p.edges}
+                    & self.capsule_index.supergraph.portal_edge_ids
+                ),
                 "path_search_mode": self.path_searcher.last_search_mode,
+                "candidate_paths": len(paths),
+                "relation_plan_confidence": planned[0][1] if planned else None,
+                "query_embedding_skipped": not bool(query_vector),
+                "rendered_paths": len(built_context.paths),
             },
         )
 
     def answer(self, question: str) -> OptimizedGraphRAGAnswer:
         context = self.retrieve(question)
-        prompt = (
-            f"Question:\n{question}\n\n"
-            f"Optimized GraphRAG context:\n{context.context_text}\n\n"
-            "Answer with a concise response grounded in the graph capsule evidence."
+        if (
+            self.config.answer_mode in {"auto", "symbolic"}
+            and self.native_graph_only
+            and context.details.get("path_search_mode") == "learned_directed_plan"
+        ):
+            answers = sorted(
+                {
+                    str(path.nodes[-1].properties.get("name") or path.nodes[-1].id)
+                    for path in context.evidence_paths
+                }
+            )
+            context.details["answer_mode"] = "learned_plan_symbolic_execution"
+            return OptimizedGraphRAGAnswer(
+                question=question,
+                answer=json.dumps({"answers": answers}),
+                context=context,
+                usage={"llm_calls": 0},
+            )
+        if self.config.answer_mode == "symbolic":
+            context.details["answer_mode"] = "symbolic_abstention"
+            return OptimizedGraphRAGAnswer(
+                question=question,
+                answer=json.dumps({"answers": []}),
+                context=context,
+                usage={"llm_calls": 0},
+            )
+        context.details["answer_mode"] = "llm"
+        prompt = evidence_qa_prompt(
+            question,
+            context.context_text,
+            answer_cardinality=self.config.answer_cardinality,
         )
-        with self.instrumentation.track("optimized.generate_answer", {"context_chars": len(context.context_text)}):
-            response = self.llm.generate(prompt, system_prompt=self.config.system_prompt)
+        with self.instrumentation.track(
+            "optimized.generate_answer", {"context_chars": len(context.context_text)}
+        ):
+            response = self.llm.generate(
+                prompt, system_prompt=self.config.system_prompt
+            )
         return OptimizedGraphRAGAnswer(
             question=question,
             answer=response.text,
             context=context,
             usage={
                 "llm": response.usage,
-                "instrumentation": self.instrumentation.snapshot(),
+                "answer_prompt_version": QA_PROMPT_VERSION,
+                "answer_cardinality": self.config.answer_cardinality,
+                "retrieval_stage_ms": context.details.get("stage_ms", {}),
             },
         )
 
@@ -352,7 +547,9 @@ class OptimizedGraphRAG:
         self.local_graph.add_edges(edges)
         self.graph_store.upsert_edges(edges)
 
-    def _chunk_to_vector_document(self, chunk: Chunk, nodes: list[GraphNode]) -> VectorDocument:
+    def _chunk_to_vector_document(
+        self, chunk: Chunk, nodes: list[GraphNode]
+    ) -> VectorDocument:
         return VectorDocument(
             id=chunk.id,
             vector=[],

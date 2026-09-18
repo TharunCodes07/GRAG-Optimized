@@ -1,0 +1,5 @@
+Command: python -m pytest -q
+....................................................                     [100%]
+52 passed in 11.70s
+
+Exit code: 0

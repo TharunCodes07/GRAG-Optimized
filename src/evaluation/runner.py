@@ -56,7 +56,9 @@ class CachedEvaluationRunner:
         cached = {} if refresh else self.cache.load(namespace, fingerprint)
         records_by_key = dict(cached)
         missing = [
-            sample for sample in samples if _cache_key(system, sample) not in records_by_key
+            sample
+            for sample in samples
+            if _cache_key(system, sample) not in records_by_key
         ]
 
         if missing:
@@ -78,7 +80,9 @@ class CachedEvaluationRunner:
             else:
                 with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
                     futures = {
-                        executor.submit(self._execute_one, system, sample, execute): sample
+                        executor.submit(
+                            self._execute_one, system, sample, execute
+                        ): sample
                         for sample in missing
                     }
                     for future in as_completed(futures):
@@ -146,18 +150,24 @@ def retrieval_record_from_output(
         # Paths follow source units for evidence Recall@K/MRR. On graph-native
         # datasets such as MetaQA there are no source chunks, so paths naturally
         # remain the primary ranked evidence units.
-        for index, path in enumerate(context.evidence_paths, start=1):
-            units.append(
-                EvidenceUnit(
-                    id=f"path:{index}:{'-'.join(edge.id for edge in path.edges)}",
-                    text=path.text,
-                    score=float(path.score),
-                    kind="graph_path",
-                    metadata=dict(path.metadata),
+        for path in context.evidence_paths:
+            names = {n.id: str(n.properties.get("name") or n.id) for n in path.nodes}
+            for edge in path.edges:
+                units.append(
+                    EvidenceUnit(
+                        id=edge.id,
+                        text=f"{names.get(edge.source_id,edge.source_id)} -[{edge.type}]-> {names.get(edge.target_id,edge.target_id)}",
+                        score=float(path.score),
+                        kind="graph_edge",
+                        metadata={
+                            "triple": [edge.source_id, edge.type, edge.target_id],
+                            **dict(path.metadata),
+                        },
+                    )
                 )
-            )
         capsule_ids = [
-            candidate.capsule.id for candidate in getattr(context, "selected_capsules", [])
+            candidate.capsule.id
+            for candidate in getattr(context, "selected_capsules", [])
         ]
         selected_capsules = getattr(context, "selected_capsules", [])
         details.update(
@@ -201,7 +211,10 @@ def retrieval_record_from_output(
                     id=edge.id,
                     text=f"{source_name} -[{edge.type}]-> {target_name}",
                     kind="graph_edge",
-                    metadata={"edge_type": edge.type},
+                    metadata={
+                        "edge_type": edge.type,
+                        "triple": [edge.source_id, edge.type, edge.target_id],
+                    },
                 )
             )
         details.update(
@@ -223,6 +236,40 @@ def retrieval_record_from_output(
                 )
             )
 
+    context_text = str(getattr(context, "context_text", "") or "")
+    candidate_units = len(units)
+    # Score only rendered evidence; keep pre-render counts separately.
+    units = [u for u in units if u.text in context_text]
+    if sample.metadata.get("dataset") == "MetaQA":
+        from src.adapters.datasets.metaqa import _entity_id, _relation_id
+
+        for unit in units:
+            if (
+                unit.metadata.get("subject") is not None
+                and unit.metadata.get("object") is not None
+            ):
+                unit.metadata["triple"] = [
+                    _entity_id(str(unit.metadata["subject"])),
+                    _relation_id(str(unit.metadata["relation"])),
+                    _entity_id(str(unit.metadata["object"])),
+                ]
+                unit.kind = "graph_edge"
+        units = [u for u in units if u.metadata.get("triple")]
+        details["evidence_granularity"] = "deduplicated_rendered_graph_fact"
+    else:
+        units = [u for u in units if u.kind != "graph_edge"]
+        details["evidence_granularity"] = "rendered_source_chunk"
+    unique = {}
+    for unit in units:
+        key = (
+            tuple(unit.metadata["triple"])
+            if unit.metadata.get("triple")
+            else (unit.id, unit.text)
+        )
+        unique.setdefault(key, unit)
+    units = list(unique.values())
+    details["candidate_evidence_units"] = candidate_units
+    details["generation_attempted"] = hasattr(output, "answer")
     return RetrievalRecord(
         system=system,
         sample_id=sample.id,

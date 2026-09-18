@@ -25,7 +25,10 @@ from src.optimized_grag.partitioning import CapsuleConstructionPipeline
 from src.optimized_grag.partitioning.capsule_builder import CapsuleBuilder
 from src.optimized_grag.partitioning.hubs import HubProfile
 from src.optimized_grag.partitioning.types import CapsuleCandidate, GraphCapsule
-from src.optimized_grag.retrieval import BoundedLocalPathSearcher, OptimizedContextBuilder
+from src.optimized_grag.retrieval import (
+    BoundedLocalPathSearcher,
+    OptimizedContextBuilder,
+)
 from src.optimized_grag.models import (
     any_positive_ranking_metrics,
     mine_metaqa_path_projection_examples,
@@ -236,7 +239,11 @@ def test_context_ranks_relevant_source_text_instead_of_storage_order() -> None:
         node_ids={"old", "relevant"},
         edge_ids=set(),
         nodes=[
-            GraphNode(id="old", labels=("Chunk",), properties={"text": "unrelated cooking notes"}),
+            GraphNode(
+                id="old",
+                labels=("Chunk",),
+                properties={"text": "unrelated cooking notes"},
+            ),
             GraphNode(
                 id="relevant",
                 labels=("Chunk",),
@@ -307,7 +314,7 @@ def test_evaluator_separates_evidence_answer_and_boolean_metrics() -> None:
 def test_embedding_and_evaluation_caches_avoid_repeat_work(tmp_path) -> None:
     assert (
         local_embedding_cache_namespace("nomic-embed-text")
-        == "local:nomic-embed-text:mean_pooling_v1"
+        == "local:nomic-embed-text:mean_pooling_task_prefix_v2"
     )
     delegate = CountingEmbedding()
     embedding = CachingEmbeddingAdapter(
@@ -425,9 +432,7 @@ def test_local_graph_neighbor_cache_is_invalidated_by_new_edges() -> None:
     )
     assert [node_id for node_id, _ in graph.neighbors("seed")] == ["a"]
 
-    graph.add_edge(
-        GraphEdge(id="seed-b", source_id="seed", target_id="b", type="LINK")
-    )
+    graph.add_edge(GraphEdge(id="seed-b", source_id="seed", target_id="b", type="LINK"))
 
     assert [node_id for node_id, _ in graph.neighbors("seed")] == ["a", "b"]
 
@@ -504,7 +509,9 @@ def test_metaqa_projection_labels_gold_path_launch_capsules() -> None:
     assert len(examples) == 1
     assert examples[0].positive_capsule_ids == ("right-launch",)
     assert "answer-only" not in examples[0].positive_capsule_ids
-    assert report["label_rule"] == "capsule_contains_gold_path_first_edge_or_endpoint_pair"
+    assert (
+        report["label_rule"] == "capsule_contains_gold_path_first_edge_or_endpoint_pair"
+    )
 
 
 def _two_node_capsule(capsule_id: str, seed_id: str, answer_id: str) -> GraphCapsule:

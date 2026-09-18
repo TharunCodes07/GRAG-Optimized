@@ -1,7 +1,9 @@
 param(
     [int]$Port = 11435,
-    [int]$Parallelism = 128,
+    [int]$Parallelism = 16,
     [int]$ContextSize = 32768,
+    [int]$BatchTokens = 8192,
+    [int]$Threads = 4,
     [string]$Model = "nomic-embed-text",
     [switch]$RefreshRuntime
 )
@@ -59,9 +61,11 @@ Write-Host "Parallelism=$Parallelism ContextSize=$ContextSize (foreground; press
     "--offline",
     "--embedding",
     "--pooling", "mean",
-    "-b", "32768",
-    "-ub", "32768",
+    "-b", $BatchTokens,
+    "-ub", $BatchTokens,
     "-np", $Parallelism,
+    "--threads", $Threads,
+    "--threads-batch", $Threads,
     "-c", $ContextSize,
     "-ngl", "999",
     "--no-mmap",

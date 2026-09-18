@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from typing import Any, Optional
 
 from logger import get_logger
+from src.helpers.qa_prompt import evidence_qa_prompt, QA_PROMPT_VERSION
 from src.adapters.embedding import EmbeddingAdapter
 from src.adapters.llm import LLM
 from src.adapters.storage.graph_store import GraphEdge, GraphNode, GraphStore
@@ -78,7 +79,9 @@ class GraphRAG:
         if not normalized_documents:
             return report
 
-        with self.instrumentation.track("chunk_documents", {"documents": len(normalized_documents)}):
+        with self.instrumentation.track(
+            "chunk_documents", {"documents": len(normalized_documents)}
+        ):
             chunks = self.chunker.chunk_documents(normalized_documents)
         report.chunks = len(chunks)
         self.instrumentation.add_count("chunks", len(chunks))
@@ -131,7 +134,7 @@ class GraphRAG:
             with self.instrumentation.track(
                 "embed_index_batch", {"chunks": len(missing)}
             ):
-                embedding_result = self.embedding_adapter.embed_texts(
+                embedding_result = self.embedding_adapter.embed_documents(
                     [document.text for document in missing]
                 )
             if len(embedding_result.vectors) != len(missing):
@@ -188,12 +191,15 @@ class GraphRAG:
             extract_document_graph=not bool(graph_nodes and graph_edges),
         )
 
-    def retrieve(self, question: str, *, top_k: Optional[int] = None) -> RetrievedContext:
+    def retrieve(
+        self, question: str, *, top_k: Optional[int] = None
+    ) -> RetrievedContext:
         limit = self.config.top_k if top_k is None else max(0, int(top_k))
+        metric_start = len(getattr(self.instrumentation, "metrics", []))
         question_chunk = Chunk(id="query", document_id="query", text=question, index=0)
 
         with self.instrumentation.track("embed_query", {"chars": len(question)}):
-            query_vector = self.embedding_adapter.embed_text(question)
+            query_vector = self.embedding_adapter.embed_query(question)
 
         vector_candidate_limit = max(limit, int(self.config.vector_candidate_k))
         with self.instrumentation.track(
@@ -213,7 +219,9 @@ class GraphRAG:
                 limit=limit,
             )
 
-        with self.instrumentation.track("extract_query_entities", {"chars": len(question)}):
+        with self.instrumentation.track(
+            "extract_query_entities", {"chars": len(question)}
+        ):
             query_extraction = self.extractor.extract(question_chunk)
         query_seed_node_ids = [
             node.id
@@ -275,6 +283,10 @@ class GraphRAG:
             context_text=context_text,
             seed_node_ids=seed_node_ids,
             details={
+                "stage_ms": {
+                    m.stage: m.elapsed_ms
+                    for m in getattr(self.instrumentation, "metrics", [])[metric_start:]
+                },
                 "retrieval_contract": "production_hybrid_graph_v1",
                 "dense_candidates": len(vector_candidates),
                 "ranked_vector_results": len(vector_results),
@@ -293,13 +305,17 @@ class GraphRAG:
 
     def answer(self, question: str, *, top_k: Optional[int] = None) -> GraphRAGAnswer:
         context = self.retrieve(question, top_k=top_k)
-        prompt = (
-            f"Question:\n{question}\n\n"
-            f"Context:\n{context.context_text}\n\n"
-            "Answer with a concise response grounded in the context."
+        prompt = evidence_qa_prompt(
+            question,
+            context.context_text,
+            answer_cardinality=self.config.answer_cardinality,
         )
-        with self.instrumentation.track("generate_answer", {"context_chars": len(context.context_text)}):
-            response = self.llm.generate(prompt, system_prompt=self.config.system_prompt)
+        with self.instrumentation.track(
+            "generate_answer", {"context_chars": len(context.context_text)}
+        ):
+            response = self.llm.generate(
+                prompt, system_prompt=self.config.system_prompt
+            )
 
         return GraphRAGAnswer(
             question=question,
@@ -307,9 +323,12 @@ class GraphRAG:
             context=context,
             usage={
                 "llm": response.usage,
-                "instrumentation": self.instrumentation.snapshot(),
+                "answer_prompt_version": QA_PROMPT_VERSION,
+                "answer_cardinality": self.config.answer_cardinality,
+                "retrieval_stage_ms": context.details.get("stage_ms", {}),
             },
         )
+
 
 def _ordered_unique(values: Iterable[str]) -> list[str]:
     seen: set[str] = set()

@@ -32,7 +32,9 @@ def main() -> None:
     search_texts = [str(value) for value in structural["search_texts"]]
     capsule_fingerprint = str(metadata["capsule_fingerprint"])
 
-    safe_model = "".join(character if character.isalnum() else "_" for character in args.embedding_model)
+    safe_model = "".join(
+        character if character.isalnum() else "_" for character in args.embedding_model
+    )
     output_path = projector_dir / f"capsule_semantic_embeddings_{safe_model}.npz"
     build_fingerprint = _fingerprint(
         capsule_fingerprint,
@@ -42,9 +44,22 @@ def main() -> None:
     )
     if output_path.exists() and not args.refresh:
         current = np.load(output_path, allow_pickle=True)
-        stored = str(current["build_fingerprint"].item()) if "build_fingerprint" in current.files else ""
+        stored = (
+            str(current["build_fingerprint"].item())
+            if "build_fingerprint" in current.files
+            else ""
+        )
         if stored == build_fingerprint:
-            print(json.dumps({"cache_hit": True, "artifact": str(output_path), "capsules": len(capsule_ids)}, indent=2))
+            print(
+                json.dumps(
+                    {
+                        "cache_hit": True,
+                        "artifact": str(output_path),
+                        "capsules": len(capsule_ids),
+                    },
+                    indent=2,
+                )
+            )
             return
 
     options = {"num_gpu": 999}
@@ -68,7 +83,7 @@ def main() -> None:
     vectors: list[list[float]] = []
     for start in range(0, len(search_texts), args.checkpoint_batch_size):
         stop = min(start + args.checkpoint_batch_size, len(search_texts))
-        result = embedding_adapter.embed_texts(search_texts[start:stop])
+        result = embedding_adapter.embed_documents(search_texts[start:stop])
         vectors.extend(result.vectors)
         print(
             f"embedded capsules={stop}/{len(search_texts)} "
@@ -118,7 +133,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--embedding-batch-size", type=int, default=8)
     parser.add_argument("--checkpoint-batch-size", type=int, default=128)
     parser.add_argument("--timeout", type=float, default=180.0)
-    parser.add_argument("--embedding-cache", default="artifacts/cache/embeddings.sqlite3")
+    parser.add_argument(
+        "--embedding-cache", default="artifacts/cache/embeddings.sqlite3"
+    )
     parser.add_argument("--refresh", action="store_true")
     return parser.parse_args()
 

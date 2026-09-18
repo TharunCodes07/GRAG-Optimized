@@ -10,6 +10,7 @@
 *.sqlite3-journal
 
 # Large, reproducible per-query evaluation outputs
+reports/**
 reports/**/retrieval_records.jsonl
 reports/**/query_metrics.csv
 reports/**/query_results.csv

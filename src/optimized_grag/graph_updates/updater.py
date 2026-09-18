@@ -64,7 +64,9 @@ class GraphUpdateManager:
 
         report = GraphUpdateReport(
             documents=construction.report.documents if construction.report else 0,
-            chunks=construction.report.chunks if construction.report else len(construction.chunks),
+            chunks=construction.report.chunks
+            if construction.report
+            else len(construction.chunks),
             graph_nodes=len(construction.nodes),
             graph_edges=len(construction.edges),
             rebuild_mode=config.rebuild_mode,
@@ -150,7 +152,7 @@ class GraphUpdateManager:
             "graph_update.embed_chunks",
             {"chunks": len(vector_documents)},
         ):
-            vectors = self.embedding_adapter.embed_texts(
+            vectors = self.embedding_adapter.embed_documents(
                 [document.text for document in vector_documents]
             ).vectors
         for document, vector in zip(vector_documents, vectors):
@@ -187,7 +189,10 @@ class GraphUpdateManager:
             result = self.capsule_pipeline.build(self.local_graph)
 
         report.capsules = len(result.capsules)
-        report.capsule_edges = sum(len(neighbors) for neighbors in result.supergraph.adjacency.values()) // 2
+        report.capsule_edges = (
+            sum(len(neighbors) for neighbors in result.supergraph.adjacency.values())
+            // 2
+        )
         report.details["capsule_build"] = result.metadata
         report.details["capsule_rebuild_scope"] = "full_graph_current_implementation"
 
@@ -195,6 +200,9 @@ class GraphUpdateManager:
             report.details["capsule_index"] = "skipped_no_index_or_embeddings"
             return
 
+        bind = getattr(self.capsule_index.structural_encoder, "bind_capsules", None)
+        if callable(bind):
+            bind(result.capsules)
         with self.instrumentation.track(
             "graph_update.index_capsules",
             {"capsules": len(result.capsules)},
@@ -203,6 +211,10 @@ class GraphUpdateManager:
                 capsules=result.capsules,
                 embedding_adapter=self.embedding_adapter,
                 supergraph=result.supergraph,
+                semantic_routing=any(
+                    "Chunk" in n.labels for n in self.local_graph.nodes.values()
+                )
+                or not self.capsule_pipeline.config.exact_seed_capsule_routing,
             )
 
 

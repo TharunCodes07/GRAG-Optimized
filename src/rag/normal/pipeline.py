@@ -10,7 +10,13 @@ from src.adapters.storage.vector_store import VectorDocument, VectorStore
 from src.compute_eval import ComputeTracker, NoopComputeTracker
 from src.helpers import Document, TextChunker, normalize_documents
 from src.rag.context import RAGContextBuilder
-from src.rag.types import RAGAnswer, RAGConfig, RAGContext, RAGIndexingReport, RetrievalResult
+from src.rag.types import (
+    RAGAnswer,
+    RAGConfig,
+    RAGContext,
+    RAGIndexingReport,
+    RetrievalResult,
+)
 
 
 class NormalRAG:
@@ -34,16 +40,22 @@ class NormalRAG:
             chunk_size=self.config.chunk_size,
             overlap=self.config.chunk_overlap,
         )
-        self.context_builder = RAGContextBuilder(max_chars=self.config.max_context_chars)
+        self.context_builder = RAGContextBuilder(
+            max_chars=self.config.max_context_chars
+        )
         self._logger = get_logger(__name__)
 
-    def index_documents(self, documents: Iterable[Document | dict | str]) -> RAGIndexingReport:
+    def index_documents(
+        self, documents: Iterable[Document | dict | str]
+    ) -> RAGIndexingReport:
         normalized_documents = normalize_documents(documents)
         report = RAGIndexingReport(documents=len(normalized_documents))
         if not normalized_documents:
             return report
 
-        with self.instrumentation.track("normal.chunk_documents", {"documents": len(normalized_documents)}):
+        with self.instrumentation.track(
+            "normal.chunk_documents", {"documents": len(normalized_documents)}
+        ):
             chunks = self.chunker.chunk_documents(normalized_documents)
         report.chunks = len(chunks)
         self.instrumentation.add_count("normal.chunks", len(chunks))
@@ -52,7 +64,9 @@ class NormalRAG:
             return report
 
         with self.instrumentation.track("normal.embed_chunks", {"chunks": len(chunks)}):
-            embedding_result = self.embedding_adapter.embed_texts([chunk.text for chunk in chunks])
+            embedding_result = self.embedding_adapter.embed_documents(
+                [chunk.text for chunk in chunks]
+            )
 
         vector_documents = [
             VectorDocument(
@@ -68,7 +82,9 @@ class NormalRAG:
             for chunk, vector in zip(chunks, embedding_result.vectors)
         ]
 
-        with self.instrumentation.track("normal.upsert_vectors", {"vectors": len(vector_documents)}):
+        with self.instrumentation.track(
+            "normal.upsert_vectors", {"vectors": len(vector_documents)}
+        ):
             self.vector_store.upsert_many(vector_documents)
 
         report.vectors = len(vector_documents)
@@ -84,7 +100,7 @@ class NormalRAG:
     def retrieve(self, question: str, *, top_k: Optional[int] = None) -> RAGContext:
         limit = top_k or self.config.top_k
         with self.instrumentation.track("normal.embed_query", {"chars": len(question)}):
-            query_vector = self.embedding_adapter.embed_text(question)
+            query_vector = self.embedding_adapter.embed_query(question)
 
         with self.instrumentation.track("normal.vector_search", {"top_k": limit}):
             vector_results = self.vector_store.search(query_vector, limit=limit)
@@ -101,7 +117,9 @@ class NormalRAG:
         ]
         self.instrumentation.add_count("normal.retrieved", len(results))
 
-        with self.instrumentation.track("normal.build_context", {"results": len(results)}):
+        with self.instrumentation.track(
+            "normal.build_context", {"results": len(results)}
+        ):
             context_text = self.context_builder.build(results, title="Vector evidence")
 
         return RAGContext(
@@ -119,8 +137,12 @@ class NormalRAG:
             f"Context:\n{context.context_text}\n\n"
             "Answer with a concise response grounded in the context."
         )
-        with self.instrumentation.track("normal.generate_answer", {"context_chars": len(context.context_text)}):
-            response = self.llm.generate(prompt, system_prompt=self.config.system_prompt)
+        with self.instrumentation.track(
+            "normal.generate_answer", {"context_chars": len(context.context_text)}
+        ):
+            response = self.llm.generate(
+                prompt, system_prompt=self.config.system_prompt
+            )
 
         return RAGAnswer(
             question=question,

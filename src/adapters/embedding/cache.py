@@ -12,7 +12,7 @@ from src.adapters.embedding.adapter import EmbeddingAdapter, EmbeddingResult
 
 def local_embedding_cache_namespace(model_name: str) -> str:
     """Identify local embedding semantics independently of API transport."""
-    return f"local:{str(model_name)}:mean_pooling_v1"
+    return f"local:{str(model_name)}:mean_pooling_task_prefix_v2"
 
 
 class CachingEmbeddingAdapter(EmbeddingAdapter):
@@ -25,13 +25,20 @@ class CachingEmbeddingAdapter(EmbeddingAdapter):
         cache_path: str | Path = "artifacts/cache/embeddings.sqlite3",
         namespace: str,
         model_name: str | None = None,
+        cache_queries: bool = True,
     ) -> None:
+        self.cache_queries = cache_queries
         self.adapter = adapter
         self.cache_path = Path(cache_path)
         self.namespace = str(namespace)
         self.model_name = model_name or self.namespace
         self._write_lock = threading.Lock()
         self._initialize()
+
+    def embed_queries(self, texts: Sequence[str]) -> EmbeddingResult:
+        if not self.cache_queries:
+            return self.adapter.embed_queries(texts)
+        return super().embed_queries(texts)
 
     def embed_texts(self, texts: Sequence[str]) -> EmbeddingResult:
         values = [str(text) for text in texts]
@@ -74,7 +81,9 @@ class CachingEmbeddingAdapter(EmbeddingAdapter):
         )
         return EmbeddingResult(
             vectors=vectors,
-            model=delegate_result.model if delegate_result is not None else self.model_name,
+            model=delegate_result.model
+            if delegate_result is not None
+            else self.model_name,
             raw={
                 "cache": str(self.cache_path),
                 "namespace": self.namespace,
@@ -112,7 +121,9 @@ class CachingEmbeddingAdapter(EmbeddingAdapter):
                     [self.namespace, *batch],
                 )
                 for key, vector_json in rows:
-                    result[str(key)] = [float(value) for value in json.loads(vector_json)]
+                    result[str(key)] = [
+                        float(value) for value in json.loads(vector_json)
+                    ]
         return result
 
     def _store_vectors(self, vectors: dict[str, list[float]]) -> None:

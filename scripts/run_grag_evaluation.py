@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from src.helpers.qa_prompt import QA_PROMPT_VERSION
 from src.adapters.datasets import get_dataset_adapter
 from src.adapters.embedding import (
     CachingEmbeddingAdapter,
@@ -22,12 +23,11 @@ from src.adapters.embedding import (
 )
 from src.adapters.llm import OllamaLLM, OllamaLLMConfig
 from src.adapters.storage.graph_store import InMemoryGraphStore
-from src.adapters.storage.vector_store import InMemoryVectorStore, NumpyVectorStore
+from src.adapters.storage.vector_store import NumpyVectorStore
 from src.compute_eval import InMemoryComputeTracker
 from src.evaluation import (
     CachedEvaluationRunner,
     EvaluationCache,
-    context_answer_recall,
     fingerprint_bundle,
     fingerprint_run,
     normalize_text,
@@ -44,7 +44,7 @@ def _metaqa_dataset(hop: int) -> dict:
     return {
         "label": f"MetaQA {hop}-hop vanilla test",
         "artifact_name": artifact_name,
-        "structural_artifact_name": "metaqa_shared_graph_train",
+        "structural_artifact_name": "metaqa_corrected_v6",
         "report_name": f"metaqa_{hop}hop_vanilla_test",
         "adapter_name": "metaqa",
         "adapter_kwargs": {
@@ -60,6 +60,7 @@ def _metaqa_dataset(hop: int) -> dict:
         "min_answer_coverage": 0.99,
         "retrieval_max_hops": 3,
         "normal_config": GraphRAGConfig(
+            answer_cardinality="set",
             chunk_size=900,
             chunk_overlap=120,
             top_k=12,
@@ -75,6 +76,8 @@ def _metaqa_dataset(hop: int) -> dict:
             index_batch_size=2048,
         ),
         "optimized_config": OptimizedGraphRAGConfig(
+            relation_plan_artifact="artifacts/models/relation_plan_v6.npz",
+            answer_cardinality="set",
             chunk_size=900,
             chunk_overlap=120,
             max_region_nodes=1000,
@@ -85,9 +88,9 @@ def _metaqa_dataset(hop: int) -> dict:
             first_stage_candidate_capsules=100,
             top_k_capsules=12,
             max_merged_nodes=2400,
-            max_candidate_paths=11,
+            max_candidate_paths=512,
             max_path_length=3,
-            final_paths_to_llm=11,
+            final_paths_to_llm=100,
             max_seed_neighbors=200,
             seed_expansion_depth=3,
             max_seed_expansion_nodes=6000,
@@ -100,10 +103,10 @@ DATASETS = {
     "metaqa_2hop": _metaqa_dataset(2),
     "metaqa_3hop": _metaqa_dataset(3),
     "2wiki": {
-        "label": "2WikiMultiHopQA train sample",
-        "artifact_name": "2wiki_train_sample",
+        "label": "2WikiMultiHopQA validation sample",
+        "artifact_name": "2wiki_validation_sample",
         "adapter_name": "2wiki",
-        "adapter_kwargs": {"split": "train"},
+        "adapter_kwargs": {"split": "validation"},
         "limit_documents": 800,
         "limit_eval_samples": 200,
         "max_eval_questions": 40,
@@ -131,11 +134,11 @@ DATASETS = {
         ),
     },
     "multihop_rag": {
-        "label": "MultiHop-RAG train sample",
-        "artifact_name": "multihop_rag_train_sample",
+        "label": "MultiHop-RAG held-out question sample",
+        "artifact_name": "multihop_rag_test_sample",
         "adapter_name": "multihop_rag",
-        "adapter_kwargs": {"split": "train"},
-        "limit_documents": 1000,
+        "adapter_kwargs": {"split": "test"},
+        "limit_documents": None,
         "limit_eval_samples": 200,
         "max_eval_questions": 40,
         "native_graph_only": False,
@@ -166,7 +169,34 @@ DATASETS = {
 
 def main() -> None:
     args = parse_args()
-    dataset = DATASETS[args.dataset]
+    dataset = dict(DATASETS[args.dataset])
+    if args.answer_cardinality is not None:
+        for key in ("normal_config", "optimized_config"):
+            dataset[key] = replace(
+                dataset[key], answer_cardinality=args.answer_cardinality
+            )
+    if args.limit_documents is not None:
+        if args.limit_documents < 1:
+            raise ValueError("--limit-documents must be positive")
+        dataset["limit_documents"] = args.limit_documents
+    if args.split:
+        dataset["adapter_kwargs"] = {**dataset["adapter_kwargs"], "split": args.split}
+        dataset["report_name"] = f"{args.dataset}_{args.split}"
+    dataset["optimized_config"] = replace(
+        dataset["optimized_config"],
+        anchor_strategy=args.anchor_strategy,
+        retrieval_scope=args.retrieval_scope,
+        answer_mode=args.answer_mode,
+        document_path_search=args.document_path_search,
+        relation_plan_artifact=None
+        if args.disable_relation_plan
+        else dataset["optimized_config"].relation_plan_artifact,
+        direct_seed_path_search=args.retrieval_scope != "capsules",
+        seed_expansion_depth=0
+        if args.retrieval_scope == "capsules"
+        else dataset["optimized_config"].seed_expansion_depth,
+    )
+
     retrieval_max_hops = int(
         args.max_hops
         if args.max_hops is not None
@@ -195,11 +225,7 @@ def main() -> None:
         if args.full_eval
         else args.max_questions or int(dataset["max_eval_questions"])
     )
-    load_limit = (
-        None
-        if max_questions is None
-        else max(int(dataset["limit_eval_samples"]), max_questions)
-    )
+    load_limit = None if max_questions is None else max_questions
     bundle = get_dataset_adapter(
         str(dataset["adapter_name"]),
         **dict(dataset["adapter_kwargs"]),
@@ -207,7 +233,11 @@ def main() -> None:
         limit_documents=dataset["limit_documents"],
         limit_eval_samples=load_limit,
     )
-    samples = bundle.eval_samples if max_questions is None else bundle.eval_samples[:max_questions]
+    samples = (
+        bundle.eval_samples
+        if max_questions is None
+        else bundle.eval_samples[:max_questions]
+    )
     _validate_corpus_coverage(bundle, samples, dataset.get("min_answer_coverage"))
 
     embedding_model = args.embedding_model
@@ -245,15 +275,16 @@ def main() -> None:
         cache_path=args.embedding_cache,
         namespace=embedding_namespace,
         model_name=embedding_model,
+        cache_queries=args.warm_query_cache,
     )
     llm = OllamaLLM(
         OllamaLLMConfig(
             model=llm_model,
             base_url=args.ollama_url,
             temperature=0.0,
-            num_predict=160,
+            num_predict=512,
             keep_alive="30m",
-            default_options=ollama_options,
+            default_options={**ollama_options, "num_ctx": 8192},
             timeout_seconds=args.timeout,
         )
     )
@@ -263,7 +294,9 @@ def main() -> None:
     source_hash = _source_fingerprint()
     cache = EvaluationCache(root=args.evaluation_cache)
     runner = CachedEvaluationRunner(cache=cache, max_workers=args.max_workers)
-    systems = ["normal_grag", "optimized_grag"] if args.system == "both" else [args.system]
+    systems = (
+        ["normal_grag", "optimized_grag"] if args.system == "both" else [args.system]
+    )
     all_records = []
     all_rows = []
     index_results = {}
@@ -291,12 +324,25 @@ def main() -> None:
                 "source": source_hash,
                 "structural_artifacts": (
                     _structural_artifact_fingerprint(
-                        str(dataset.get("structural_artifact_name") or dataset["artifact_name"]),
+                        str(
+                            dataset.get("structural_artifact_name")
+                            or dataset["artifact_name"]
+                        ),
                         str(dataset["artifact_name"]),
                     )
                     if system == "optimized_grag"
                     else None
                 ),
+                "relation_plan_artifacts": _file_fingerprint(
+                    [
+                        Path(config.relation_plan_artifact).with_suffix(suffix)
+                        for suffix in (".npz", ".json")
+                    ]
+                )
+                if system == "optimized_grag" and config.relation_plan_artifact
+                else None,
+                "warm_query_cache": args.warm_query_cache,
+                "model_warmup": args.model_warmup,
                 "system": system,
                 "config": asdict(config),
                 "embedding_model": embedding_model,
@@ -317,7 +363,7 @@ def main() -> None:
         )
         pipeline = None
         if needs_execution:
-            if not query_embeddings_precached:
+            if args.warm_query_cache and not query_embeddings_precached:
                 _precache_query_embeddings(embedding_adapter, samples)
                 query_embeddings_precached = True
             pipeline = _build_pipeline(
@@ -327,15 +373,23 @@ def main() -> None:
                 embedding_adapter=embedding_adapter,
                 llm=llm,
                 vector_index_cache=(
-                    normal_vector_index_directory
-                    if system == "normal_grag"
-                    else None
+                    normal_vector_index_directory if system == "normal_grag" else None
                 ),
             )
             started = time.perf_counter()
             index_report = _index_pipeline(pipeline, bundle, dataset)
             index_seconds = time.perf_counter() - started
+            warmup_seconds = 0.0
+            if args.model_warmup and (
+                system == "normal_grag" or not dataset.get("native_graph_only")
+            ):
+                warmup_start = time.perf_counter()
+                embedding_adapter.embed_query(
+                    "Retrieve relevant factual evidence for a question."
+                )
+                warmup_seconds = time.perf_counter() - warmup_start
             index_results[system] = {
+                "model_warmup_seconds": warmup_seconds,
                 "cache_skipped": False,
                 "seconds": index_seconds,
                 "report": _jsonable_report(index_report),
@@ -348,12 +402,15 @@ def main() -> None:
             }
 
         if pipeline is None:
+
             def execute(_sample):
                 raise RuntimeError("Cached evaluation unexpectedly requested execution")
         elif args.run_generation:
             execute = lambda sample, pipeline=pipeline: pipeline.answer(sample.question)
         else:
-            execute = lambda sample, pipeline=pipeline: pipeline.retrieve(sample.question)
+            execute = lambda sample, pipeline=pipeline: pipeline.retrieve(
+                sample.question
+            )
         records, rows = runner.run(
             namespace=namespace,
             fingerprint=run_fingerprint,
@@ -377,10 +434,17 @@ def main() -> None:
             system: asdict(runtime_configs[system]) for system in systems
         },
         "run_generation": args.run_generation,
+        "model_warmup": args.model_warmup,
+        "latency_protocol": "warm cached query embeddings"
+        if args.warm_query_cache
+        else "uncached query embedding included; offline document index excluded",
         "embedding_model": embedding_model,
         "embedding_backend": args.embedding_backend,
         "embedding_namespace": embedding_namespace,
         "llm_model": llm_model,
+        "ollama_url": args.ollama_url,
+        "answer_prompt_version": QA_PROMPT_VERSION,
+        "llm_parameters": {"temperature": 0.0, "num_predict": 512, "num_ctx": 8192},
         "bundle_fingerprint": bundle_hash,
         "corpus_fingerprint": corpus_hash,
         "source_fingerprint": source_hash,
@@ -404,7 +468,12 @@ def main() -> None:
         system: summarize_metrics([row for row in all_rows if row["system"] == system])
         for system in systems
     }
-    print(json.dumps({"summary": summaries, "reports": {k: str(v) for k, v in paths.items()}}, indent=2))
+    print(
+        json.dumps(
+            {"summary": summaries, "reports": {k: str(v) for k, v in paths.items()}},
+            indent=2,
+        )
+    )
 
 
 def parse_args() -> argparse.Namespace:
@@ -419,6 +488,11 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--max-questions", type=int)
     parser.add_argument(
+        "--limit-documents",
+        type=int,
+        help="Explicit small-corpus ablation; for 2Wiki this limits context rows, each containing multiple articles.",
+    )
+    parser.add_argument(
         "--max-hops",
         type=int,
         help=(
@@ -431,7 +505,42 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Evaluate the complete selected split instead of the configured sample.",
     )
+    parser.add_argument("--split", choices=["train", "dev", "test", "validation"])
+    parser.add_argument(
+        "--anchor-strategy",
+        choices=["degree", "betweenness_coverage"],
+        default="betweenness_coverage",
+    )
+    parser.add_argument(
+        "--retrieval-scope",
+        choices=["capsules", "capsules_with_portals", "full_graph"],
+        default="capsules_with_portals",
+    )
+    parser.add_argument(
+        "--answer-mode", choices=["auto", "llm", "symbolic"], default="auto"
+    )
+    parser.add_argument(
+        "--answer-cardinality",
+        choices=["auto", "set"],
+        help="Override the dataset answer contract for both systems; never inferred from gold answers.",
+    )
+    parser.add_argument("--disable-relation-plan", action="store_true")
+    parser.add_argument(
+        "--document-path-search",
+        action="store_true",
+        help="Ablation: enumerate graph paths for document corpora in addition to source retrieval.",
+    )
+    parser.add_argument(
+        "--warm-query-cache",
+        action="store_true",
+        help="Explicit ablation: exclude query embedding inference from latency.",
+    )
     parser.add_argument("--run-generation", action="store_true")
+    parser.add_argument(
+        "--model-warmup",
+        action="store_true",
+        help="Report one non-benchmark embedding warmup separately before timing uncached questions.",
+    )
     parser.add_argument("--refresh-cache", action="store_true")
     parser.add_argument(
         "--max-workers",
@@ -442,7 +551,7 @@ def parse_args() -> argparse.Namespace:
             "model work/OOM; increase only after measuring available memory."
         ),
     )
-    parser.add_argument("--ollama-url", default="http://localhost:11434")
+    parser.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     parser.add_argument(
         "--embedding-backend",
         choices=("ollama", "llama_cpp"),
@@ -485,7 +594,9 @@ def parse_args() -> argparse.Namespace:
         help="Optional optimized final evidence-path ablation override.",
     )
     parser.add_argument("--timeout", type=float, default=180.0)
-    parser.add_argument("--embedding-cache", default="artifacts/cache/embeddings.sqlite3")
+    parser.add_argument(
+        "--embedding-cache", default="artifacts/cache/embeddings.sqlite3"
+    )
     parser.add_argument(
         "--vector-index-cache",
         default="artifacts/cache/vector_indexes",
@@ -511,12 +622,17 @@ def _build_pipeline(
             vector_store=NumpyVectorStore(cache_directory=vector_index_cache),
             embedding_adapter=embedding_adapter,
             llm=llm,
-            instrumentation=InMemoryComputeTracker(log_stages=False, namespace="normal"),
+            instrumentation=InMemoryComputeTracker(
+                log_stages=False, namespace="normal"
+            ),
             config=config,
         )
     projector_dir = ROOT / "artifacts" / "rgcn" / str(dataset["artifact_name"])
-    structural_dir = ROOT / "artifacts" / "rgcn" / str(
-        dataset.get("structural_artifact_name") or dataset["artifact_name"]
+    structural_dir = (
+        ROOT
+        / "artifacts"
+        / "rgcn"
+        / str(dataset.get("structural_artifact_name") or dataset["artifact_name"])
     )
     structural_encoder = (
         TrainedStructuralEncoder(
@@ -528,7 +644,7 @@ def _build_pipeline(
     )
     return OptimizedGraphRAG(
         graph_store=InMemoryGraphStore(),
-        vector_store=InMemoryVectorStore(),
+        vector_store=NumpyVectorStore(),
         embedding_adapter=embedding_adapter,
         llm=llm,
         instrumentation=InMemoryComputeTracker(log_stages=False, namespace="optimized"),
@@ -550,7 +666,9 @@ def _retrieval_configs(dataset: dict, max_hops: int) -> dict[str, object]:
         "optimized_grag": replace(
             dataset["optimized_config"],
             max_path_length=max_hops,
-            seed_expansion_depth=max_hops,
+            seed_expansion_depth=0
+            if dataset["optimized_config"].retrieval_scope == "capsules"
+            else max_hops,
         ),
     }
 
@@ -601,7 +719,7 @@ def _validate_corpus_coverage(bundle, samples, minimum):
     measured = [
         float(
             any(
-                normalized in corpus
+                (" " + normalized + " ") in (" " + corpus + " ")
                 for normalized in (normalize_text(answer) for answer in sample.answers)
                 if normalized
             )
@@ -630,6 +748,15 @@ def _source_fingerprint() -> str:
         for path in sorted(root.rglob("*.py")):
             digest.update(str(path.relative_to(ROOT)).encode())
             digest.update(path.read_bytes())
+    digest.update(Path(__file__).read_bytes())
+    return digest.hexdigest()
+
+
+def _file_fingerprint(paths):
+    digest = hashlib.sha256()
+    for path in paths:
+        digest.update(str(path).encode())
+        digest.update(path.read_bytes() if path.exists() else b"missing")
     return digest.hexdigest()
 
 
@@ -638,8 +765,11 @@ def _structural_artifact_fingerprint(
     projector_artifact_name: str | None = None,
 ) -> str | None:
     structural_directory = ROOT / "artifacts" / "rgcn" / structural_artifact_name
-    projector_directory = ROOT / "artifacts" / "rgcn" / (
-        projector_artifact_name or structural_artifact_name
+    projector_directory = (
+        ROOT
+        / "artifacts"
+        / "rgcn"
+        / (projector_artifact_name or structural_artifact_name)
     )
     metadata_path = structural_directory / "capsule_rgcn_metadata.json"
     manifest_path = structural_directory / "capsule_rgcn_embeddings.npz"
@@ -656,6 +786,9 @@ def _structural_artifact_fingerprint(
         metadata_path,
         projector_directory / "query_projection_mlp.pt",
         projector_directory / "query_projection_metadata.json",
+        projector_directory / "capsule_semantic_embeddings.npz",
+        projector_directory / "capsule_semantic_metadata.json",
+        *sorted(projector_directory.glob("capsule_semantic_embeddings_*.npz")),
     ]
     existing = [path for path in paths if path.exists()]
     if not existing:
@@ -680,7 +813,7 @@ def _precache_query_embeddings(
     """
     questions = [sample.question for sample in samples]
     for start in range(0, len(questions), batch_size):
-        embedding_adapter.embed_texts(questions[start : start + batch_size])
+        embedding_adapter.embed_queries(questions[start : start + batch_size])
 
 
 def _jsonable_report(report):

@@ -1,3 +1,5 @@
+> Schema-6 update: this detailed document describes the earlier architecture. The current run order and model attribution are in the repository-root `Run.md` and `README.md`. The notebooks now delegate to shared corrected CLIs; old reported metrics and projector instructions are historical.
+
 # Experiment Notebooks
 
 The canonical reproducible evaluator is:

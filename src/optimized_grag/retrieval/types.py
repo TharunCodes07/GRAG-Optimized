@@ -29,4 +29,5 @@ class SourceSnippet:
 @dataclass(slots=True)
 class BuiltContext:
     text: str
+    paths: list[EvidencePath] = field(default_factory=list)
     source_snippets: list[SourceSnippet] = field(default_factory=list)

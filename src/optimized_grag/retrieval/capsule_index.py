@@ -44,6 +44,7 @@ class CapsuleIndex:
         capsules: list[GraphCapsule],
         embedding_adapter: EmbeddingAdapter,
         supergraph: CapsuleSupergraph,
+        semantic_routing: bool = True,
     ) -> None:
         self.supergraph = supergraph
         structural_vectors = [
@@ -64,10 +65,15 @@ class CapsuleIndex:
         use_trained_space = bool(
             getattr(self.structural_encoder, "trained_space_enabled", False)
         )
-        if use_trained_space:
+        if not semantic_routing:
+            vectors = [[] for _ in capsules]
+            self.retrieval_mode = "exact_entity_only"
+        elif use_trained_space:
             vectors = routing_vectors
             routing_kind = str(
-                getattr(self.structural_encoder, "routing_space_kind", "structural_rgcn")
+                getattr(
+                    self.structural_encoder, "routing_space_kind", "structural_rgcn"
+                )
             )
             self.retrieval_mode = (
                 "trained_semantic_projection"
@@ -76,7 +82,11 @@ class CapsuleIndex:
             )
         else:
             summaries = [capsule.summary for capsule in capsules]
-            vectors = embedding_adapter.embed_texts(summaries).vectors if summaries else []
+            vectors = (
+                embedding_adapter.embed_documents(summaries).vectors
+                if summaries
+                else []
+            )
             self.retrieval_mode = "semantic_text"
 
         self._items = {}
@@ -98,9 +108,7 @@ class CapsuleIndex:
             )
             self._ordered_ids.append(capsule.id)
             self._position_by_id[capsule.id] = position
-            source_score_values.append(
-                min(1.0, len(capsule.source_document_ids) / 5.0)
-            )
+            source_score_values.append(min(1.0, len(capsule.source_document_ids) / 5.0))
             for token in entity_tokens:
                 self._entity_positions.setdefault(token, []).append(position)
             for node_id in capsule.node_ids:
@@ -118,7 +126,9 @@ class CapsuleIndex:
         seed_node_ids: list[str] | None = None,
         limit: int,
     ) -> list[CapsuleCandidate]:
-        query_tokens = set(_tokenize(query)) | {_normalize_token(entity) for entity in query_entities}
+        query_tokens = set(_tokenize(query)) | {
+            _normalize_token(entity) for entity in query_entities
+        }
         exact_seed_ids = set(seed_node_ids or [])
         if not self._ordered_ids or limit <= 0:
             return []
@@ -269,7 +279,9 @@ class CapsuleIndex:
             queued: set[int] = set()
             for position in selected_positions:
                 capsule_id = self._ordered_ids[position]
-                for neighbor_id, weight in self.supergraph.neighbors(capsule_id).items():
+                for neighbor_id, weight in self.supergraph.neighbors(
+                    capsule_id
+                ).items():
                     neighbor_position = self._position_by_id.get(neighbor_id)
                     if (
                         neighbor_position is None
@@ -289,7 +301,9 @@ class CapsuleIndex:
                 selected_positions.append(position)
                 selected_set.add(position)
                 capsule_id = self._ordered_ids[position]
-                for neighbor_id, weight in self.supergraph.neighbors(capsule_id).items():
+                for neighbor_id, weight in self.supergraph.neighbors(
+                    capsule_id
+                ).items():
                     neighbor_position = self._position_by_id.get(neighbor_id)
                     if (
                         neighbor_position is None
@@ -470,7 +484,9 @@ def _divide_array(values, denominator: int):
         return [value / float(denominator) for value in values]
 
 
-def _top_position_pool(scores, matched_seeds: dict[int, set[str]], limit: int) -> list[int]:
+def _top_position_pool(
+    scores, matched_seeds: dict[int, set[str]], limit: int
+) -> list[int]:
     """Return every seed match plus enough top scores for an exact top-limit sort."""
     length = len(scores)
     if limit >= length:
@@ -478,10 +494,14 @@ def _top_position_pool(scores, matched_seeds: dict[int, set[str]], limit: int) -
     try:
         import numpy as np
     except ImportError:
-        highest = sorted(range(length), key=lambda position: scores[position], reverse=True)[:limit]
+        highest = sorted(
+            range(length), key=lambda position: scores[position], reverse=True
+        )[:limit]
         return list(dict.fromkeys([*matched_seeds, *highest]))
     if not isinstance(scores, np.ndarray):
-        highest = sorted(range(length), key=lambda position: scores[position], reverse=True)[:limit]
+        highest = sorted(
+            range(length), key=lambda position: scores[position], reverse=True
+        )[:limit]
         return list(dict.fromkeys([*matched_seeds, *highest]))
     count = min(max(limit, 1), length)
     partitioned = np.argpartition(scores, length - count)[length - count :]

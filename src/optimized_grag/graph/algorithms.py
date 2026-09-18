@@ -5,8 +5,10 @@ from collections import deque
 from src.optimized_grag.graph.local import LocalGraph
 
 
-def connected_components(graph: LocalGraph, node_ids: set[str] | None = None) -> list[set[str]]:
-    allowed = set(node_ids or graph.nodes.keys())
+def connected_components(
+    graph: LocalGraph, node_ids: set[str] | None = None
+) -> list[set[str]]:
+    allowed = set(graph.nodes if node_ids is None else node_ids)
     seen: set[str] = set()
     components: list[set[str]] = []
 

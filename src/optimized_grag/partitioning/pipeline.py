@@ -4,15 +4,32 @@ from dataclasses import dataclass, field, replace
 
 from logger import get_logger
 from src.compute_eval import ComputeTracker, NoopComputeTracker
+from src.optimized_grag.partitioning.centrality import sampled_betweenness
 from src.optimized_grag.config import OptimizedGraphRAGConfig
 from src.optimized_grag.graph import LocalGraph
 from src.optimized_grag.partitioning.anchors import AnchorSelector, AnchorSelectorConfig
-from src.optimized_grag.partitioning.capsule_builder import CapsuleBuilder, CapsuleBuilderConfig
-from src.optimized_grag.partitioning.hubs import HubDetector, HubDetectorConfig, HubProfile
-from src.optimized_grag.partitioning.regions import RegionPartitioner, RegionPartitionerConfig
-from src.optimized_grag.partitioning.supergraph import CapsuleSupergraph, build_capsule_supergraph
+from src.optimized_grag.partitioning.capsule_builder import (
+    CapsuleBuilder,
+    CapsuleBuilderConfig,
+)
+from src.optimized_grag.partitioning.hubs import (
+    HubDetector,
+    HubDetectorConfig,
+    HubProfile,
+)
+from src.optimized_grag.partitioning.regions import (
+    RegionPartitioner,
+    RegionPartitionerConfig,
+)
+from src.optimized_grag.partitioning.supergraph import (
+    CapsuleSupergraph,
+    build_capsule_supergraph,
+)
 from src.optimized_grag.partitioning.types import GraphCapsule, Region
-from src.optimized_grag.partitioning.validation import CapsuleValidator, CapsuleValidatorConfig
+from src.optimized_grag.partitioning.validation import (
+    CapsuleValidator,
+    CapsuleValidatorConfig,
+)
 
 
 @dataclass(slots=True)
@@ -34,8 +51,12 @@ class CapsuleConstructionPipeline:
         self.config = config
         self.instrumentation = instrumentation or NoopComputeTracker()
         self.hub_detector = HubDetector(HubDetectorConfig(config.hub_percentile))
-        self.partitioner = RegionPartitioner(RegionPartitionerConfig(config.max_region_nodes))
-        self.anchor_selector = AnchorSelector(AnchorSelectorConfig(config.anchors_per_region))
+        self.partitioner = RegionPartitioner(
+            RegionPartitionerConfig(config.max_region_nodes)
+        )
+        self.anchor_selector = AnchorSelector(
+            AnchorSelectorConfig(config.anchors_per_region, config.anchor_strategy)
+        )
         self.builder = CapsuleBuilder(
             CapsuleBuilderConfig(
                 max_hops=config.max_hops,
@@ -56,19 +77,43 @@ class CapsuleConstructionPipeline:
         self._logger = get_logger(__name__)
 
     def build(self, graph: LocalGraph) -> CapsuleBuildResult:
-        with self.instrumentation.track("optimized.detect_hubs", {"nodes": len(graph.nodes)}):
+        with self.instrumentation.track(
+            "optimized.detect_hubs", {"nodes": len(graph.nodes)}
+        ):
             hubs = self.hub_detector.detect(graph)
-        with self.instrumentation.track("optimized.partition_regions", {"nodes": len(graph.nodes)}):
+        hubs.betweenness = sampled_betweenness(
+            graph,
+            self.config.betweenness_samples
+            if self.config.anchor_strategy != "degree"
+            else 0,
+            self.config.partition_seed,
+        )
+        with self.instrumentation.track(
+            "optimized.partition_regions", {"nodes": len(graph.nodes)}
+        ):
             regions = self.partitioner.partition(graph)
 
         capsules: list[GraphCapsule] = []
-        with self.instrumentation.track("optimized.build_capsules", {"regions": len(regions)}):
+        with self.instrumentation.track(
+            "optimized.build_capsules", {"regions": len(regions)}
+        ):
+            covered_during_build = set()
             for region in regions:
+                if region.node_ids <= covered_during_build:
+                    continue
                 anchors = self.anchor_selector.select(graph, region, hubs)
-                for capsule in self.builder.build_for_region(graph, region, anchors, hubs):
+                for anchor in anchors[: self.config.max_capsules_per_region]:
+                    if region.node_ids <= covered_during_build:
+                        break
+                    capsule = self.builder.build(
+                        graph, region, anchor, hubs, covered_during_build
+                    )
+                    if capsule is None:
+                        continue
                     repaired = self.validator.repair(graph, capsule, hubs)
                     if repaired is not None:
                         capsules.append(repaired)
+                        covered_during_build.update(repaired.node_ids)
 
         capsules = _deduplicate_capsules(capsules)
         coverage_capsules = 0
@@ -84,16 +129,22 @@ class CapsuleConstructionPipeline:
                     capsules=capsules,
                 )
 
-        covered_node_ids = set().union(*(capsule.node_ids for capsule in capsules)) if capsules else set()
+        covered_node_ids = (
+            set().union(*(capsule.node_ids for capsule in capsules))
+            if capsules
+            else set()
+        )
         uncovered_node_ids = set(graph.nodes) - covered_node_ids
-        if uncovered_node_ids:
+        if self.config.ensure_node_coverage and uncovered_node_ids:
             raise RuntimeError(
                 "Capsule coverage invariant failed for "
                 f"{len(uncovered_node_ids)} graph nodes; examples={sorted(uncovered_node_ids)[:5]}"
             )
 
-        with self.instrumentation.track("optimized.build_capsule_supergraph", {"capsules": len(capsules)}):
-            supergraph = build_capsule_supergraph(capsules)
+        with self.instrumentation.track(
+            "optimized.build_capsule_supergraph", {"capsules": len(capsules)}
+        ):
+            supergraph = build_capsule_supergraph(capsules, graph=graph)
 
         self._logger.info(
             "built capsules=%s regions=%s hubs=%s",
@@ -117,7 +168,13 @@ class CapsuleConstructionPipeline:
                 "node_coverage_rate": (
                     len(covered_node_ids) / len(graph.nodes) if graph.nodes else 1.0
                 ),
-                "construction_schema_version": 3,
+                "construction_schema_version": 6,
+                "anchor_strategy": self.config.anchor_strategy,
+                "betweenness_samples": self.config.betweenness_samples,
+                "portal_edges": len(supergraph.portal_edge_ids),
+                "edge_coverage_rate": 1
+                - len(supergraph.portal_edge_ids) / max(len(graph.edges), 1),
+                "edge_coverage_with_portals": 1.0,
             },
         )
 
@@ -130,15 +187,21 @@ class CapsuleConstructionPipeline:
         capsules: list[GraphCapsule],
     ) -> tuple[list[GraphCapsule], int]:
         """Add bounded ego capsules only where normal anchor coverage has gaps."""
-        covered = set().union(*(capsule.node_ids for capsule in capsules)) if capsules else set()
+        covered = (
+            set().union(*(capsule.node_ids for capsule in capsules))
+            if capsules
+            else set()
+        )
         result = list(capsules)
         added = 0
 
         for region in regions:
-            for node_id in sorted(region.node_ids - covered):
+            for node_id in sorted(
+                region.node_ids - covered, key=lambda n: (-hubs.degrees[n], n)
+            ):
                 if node_id in covered:
                     continue
-                capsule = self.builder.build(graph, region, node_id, hubs)
+                capsule = self.builder.build(graph, region, node_id, hubs, covered)
                 if capsule is None:
                     continue
                 repaired = self.validator.repair(graph, capsule, hubs)
@@ -159,7 +222,7 @@ def _deduplicate_capsules(capsules: list[GraphCapsule]) -> list[GraphCapsule]:
     kept: list[GraphCapsule] = []
     signatures: set[tuple[str, ...]] = set()
     for capsule in capsules:
-        signature = tuple(sorted(capsule.node_ids))
+        signature = (tuple(sorted(capsule.node_ids)), tuple(sorted(capsule.edge_ids)))
         if signature in signatures:
             continue
         signatures.add(signature)

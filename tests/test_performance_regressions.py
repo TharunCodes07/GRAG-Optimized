@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.adapters.embedding import EmbeddingAdapter, EmbeddingResult
+from src.adapters.embedding import EmbeddingAdapter
 from src.adapters.storage.graph_store import GraphNode
 from src.optimized_grag.partitioning.supergraph import CapsuleSupergraph
 from src.optimized_grag.partitioning.types import GraphCapsule
@@ -95,18 +95,13 @@ def test_metaqa_evaluation_registry_has_honest_test_targets_for_every_hop() -> N
     ]
     assert all(target["adapter_kwargs"]["split"] == "test" for target in targets)
     assert len({target["report_name"] for target in targets}) == 3
-    assert {
-        target["artifact_name"] for target in targets
-    } == {"metaqa_unified_vanilla_train"}
-    assert {
-        target["structural_artifact_name"] for target in targets
-    } == {"metaqa_shared_graph_train"}
-    assert len(
-        {
-            repr(target["optimized_config"])
-            for target in targets
-        }
-    ) == 1
+    assert {target["artifact_name"] for target in targets} == {
+        "metaqa_unified_vanilla_train"
+    }
+    assert {target["structural_artifact_name"] for target in targets} == {
+        "metaqa_corrected_v6"
+    }
+    assert len({repr(target["optimized_config"]) for target in targets}) == 1
 
     configs = _retrieval_configs(targets[0], 2)
     assert configs["normal_grag"].graph_depth == 2
@@ -149,8 +144,7 @@ def test_structural_encoder_can_load_hop_projector_from_separate_directory(
         encoding="utf-8",
     )
     (projector_dir / "query_projection_metadata.json").write_text(
-        '{"input_dim":2,"output_dim":2,'
-        '"capsule_fingerprint":"shared-fingerprint"}',
+        '{"input_dim":2,"output_dim":2,' '"capsule_fingerprint":"shared-fingerprint"}',
         encoding="utf-8",
     )
 

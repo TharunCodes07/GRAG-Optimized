@@ -10,3 +10,6 @@ torch>=2.2.0
 notebook>=7.0.0
 tqdm>=4.66.0
 pytest>=8.2.0
+
+# Lightweight learned relation planner (NumPy-only inference).
+scikit-learn>=1.4.0

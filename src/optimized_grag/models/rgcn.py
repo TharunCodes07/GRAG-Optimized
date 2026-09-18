@@ -74,9 +74,9 @@ class CapsuleRGCN(nn.Module):
         return F.normalize(x, dim=-1)
 
     def score_triples(self, node_emb, left, relation, right):
-        return (
-            node_emb[left] * self.relation_diag(relation) * node_emb[right]
-        ).sum(dim=-1)
+        return (node_emb[left] * self.relation_diag(relation) * node_emb[right]).sum(
+            dim=-1
+        )
 
 
 def split_edges(
@@ -85,7 +85,11 @@ def split_edges(
     seed: int = 42,
     val_ratio: float = 0.1,
 ) -> tuple[list[tuple[int, int, int]], list[tuple[int, int, int]]]:
-    shuffled = list(edge_rows)
+    if not 0 < val_ratio < 1:
+        raise ValueError("val_ratio must be between zero and one")
+    shuffled = sorted(set(tuple(row) for row in edge_rows))
+    if len(shuffled) < 2:
+        raise ValueError("At least two unique triples are required for a split")
     random.Random(seed).shuffle(shuffled)
     val_size = max(1, int(len(shuffled) * val_ratio))
     if val_size >= len(shuffled):
@@ -105,6 +109,10 @@ def build_message_tensors(
         for source, target, relation in edge_rows
     ]
     rows = forward + inverse
+    if not rows:
+        return torch.empty((2, 0), dtype=torch.long, device=device), torch.empty(
+            (0,), dtype=torch.long, device=device
+        )
     edge_index = torch.tensor(
         [[source, target] for source, target, _ in rows],
         dtype=torch.long,
