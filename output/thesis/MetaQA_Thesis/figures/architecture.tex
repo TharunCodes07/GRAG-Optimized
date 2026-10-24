@@ -1,0 +1,24 @@
+\begin{tikzpicture}
+\node[block] (kb) at (0,0) {MetaQA\\native knowledge base};
+\node[block] (build) at (5.5,0) {Connected capsule\\construction};
+\node[special] (idx) at (11,0) {Capsules and portals\\entity / relation maps};
+\draw[flow] (kb)--(build);\draw[flow] (build)--(idx);
+\node[block] (train) at (0,-2.3) {Training questions\\and type labels};
+\node[special] (model) at (5.5,-2.3) {TF-IDF relation\\planner artifact};
+\draw[flow] (train)--(model);
+\node[annotation,anchor=west,inner xsep=0pt] at (-2.32,1.25) {OFFLINE PREPARATION};
+\draw[ink!25] (-2.32,-3.55)--(13.32,-3.55);
+\node[annotation,anchor=west,inner xsep=0pt] at (-2.32,-4.1) {ONLINE QUERY};
+\node[block] (q) at (0,-5.45) {Question text\\and bracketed seed};
+\node[special] (plan) at (5.5,-5.45) {Entity routing\\predict directed plan};
+\node[special] (exec) at (11,-5.45) {Indexed traversal\\and witness selection};
+\draw[flow] (q)--(plan);\draw[flow] (plan)--(exec);
+\draw[flow,dashed] (model)--(plan);
+\draw[flow,dashed] (idx)--(exec);
+\node[block] (ctx) at (11,-7.95) {Render witness paths\\within context budget};
+\draw[flow] (exec)--(ctx);
+\node[special] (sym) at (5.5,-10.45) {Symbolic endpoint\\answer set};
+\node[optional] (llm) at (11,-10.45) {Optional local LLM\\complete answer set};
+\draw[flow] (ctx.west)-|(sym.north);\draw[flow] (ctx)--(llm);
+\node[annotation,text width=4cm] at (0,-8.6) {Gold answers are used\\only by the evaluator.};
+\end{tikzpicture}

@@ -1,0 +1,24 @@
+\babel@toc {english}{}\relax 
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {2.1}{\ignorespaces Conceptual positioning of the implemented components.\relax }}{7}{table.caption.11}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {3.1}{\ignorespaces Requirements and their implementation-level checks.\relax }}{11}{table.caption.13}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {6.1}{\ignorespaces Local official vanilla question-split sizes. Evaluations use subsets of these splits.\relax }}{23}{table.caption.17}%
+\contentsline {table}{\numberline {6.2}{\ignorespaces Relation vocabulary in the local native graph.\relax }}{24}{table.caption.18}%
+\contentsline {table}{\numberline {6.3}{\ignorespaces MetaQA experiments and their interpretation.\relax }}{25}{table.caption.20}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {7.1}{\ignorespaces Recorded MetaQA graph and construction statistics.\relax }}{28}{table.caption.21}%
+\contentsline {table}{\numberline {7.2}{\ignorespaces Native planned QA on 500 stratified test questions per hop. F1 is macro answer-set F1; timing excludes indexing and includes possible background contention.\relax }}{29}{table.caption.22}%
+\contentsline {table}{\numberline {7.3}{\ignorespaces Capsule-only scope ablation on the same native test samples.\relax }}{30}{table.caption.24}%
+\contentsline {table}{\numberline {7.4}{\ignorespaces Retrieval-only latency on 200 matched MetaQA test questions per hop. Baseline includes uncached question embedding; generation and offline indexing are excluded.\relax }}{31}{table.caption.25}%
+\contentsline {table}{\numberline {7.5}{\ignorespaces Final complete-set generation diagnostic: twenty identical MetaQA three-hop questions, same local Qwen model and decoding settings.\relax }}{32}{table.caption.27}%
+\contentsline {table}{\numberline {7.6}{\ignorespaces Development anchor ablation with selected-capsule-only execution; 200 matched questions per hop.\relax }}{33}{table.caption.29}%
+\contentsline {table}{\numberline {7.7}{\ignorespaces MetaQA structural reconstruction protocol and sampled ranking scores.\relax }}{34}{table.caption.32}%
+\contentsline {table}{\numberline {7.8}{\ignorespaces Native symbolic errors classified by set precision and recall.\relax }}{35}{table.caption.33}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {A.1}{\ignorespaces MetaQA experimental configuration.\relax }}{39}{table.caption.34}%

@@ -1,0 +1,66 @@
+\section{Retrieval-Augmented Question Answering}
+Lewis et al.~\cite{rag} formulate retrieval-augmented generation as a combination of parametric language-model knowledge and retrieved non-parametric evidence. Its relevance to this thesis is the separation of retrieval from generation: the generator receives external evidence rather than relying only on its parameters. That separation also suggests separate evaluation of retrieval quality and generated-answer quality.
+
+Dense passage retrieval learns representations for questions and passages and ranks passages using vector similarity~\cite{dpr}. The repository baseline follows the broader dense-retrieval idea but uses a local Nomic embedding model, not the trained DPR model. Nomic Embed provides a documented text-embedding architecture and released training resources~\cite{nomic}. In this project, each MetaQA fact is represented as a text evidence unit, and its vector supports initial retrieval. The experiments evaluate this local pipeline; they do not reproduce the published DPR experiments.
+
+Dense similarity is valuable for relevance ranking, but a score for an individual fact does not encode the full correctness of a directed multi-hop chain. A fact describing a movie and its actor can be highly relevant even when the question ultimately requests writers or release years. Graph traversal therefore complements dense retrieval by connecting facts. The remaining design question is how to limit expansion while retaining complete answer evidence.
+
+\section{MetaQA and Multi-Hop Knowledge-Graph Reasoning}
+Zhang et al.~\cite{metaqa} introduce variational reasoning for question answering with a knowledge graph and release MetaQA. The resource provides question-answer pairs at multiple hop levels, with explicit topic entities and potentially multiple answers. Its native relational structure makes it suitable for studying the distinction between identifying a relation sequence and executing that sequence correctly.
+
+This thesis uses training question-type labels to train a relation classifier. At runtime, the classifier receives masked question text; it does not receive the benchmark's type annotation. This is a supervised semantic-planning design. It should be distinguished from learning solely from answer supervision or discovering latent paths without question-type supervision.
+
+The official formatting places a topic entity in square brackets and separates multiple answers using a vertical bar~\cite{metaqarepo}. That explicit entity signal reduces the entity-linking difficulty compared with unmarked natural-language input. It is a useful experimental condition, but it also narrows the interpretation of high accuracy: the reported results concern this input contract and the observed MetaQA question templates.
+
+\section{Question-Specific Graph Retrieval}
+GRAFT-Net builds a question-specific subgraph and reasons jointly over entities, relations, and linked text~\cite{graftnet}. Its central lesson for this project is that retrieval should expose a connected structure that a reasoning component can use. Merely retrieving isolated facts can miss a bridge entity even when several relevant facts are present.
+
+PullNet uses iterative retrieval to expand a question-specific graph and a graph neural network to select expansions and answers~\cite{pullnet}. The present system instead uses an offline capsule collection and a lightweight directed relation classifier. This trades some query-specific adaptation for inexpensive indexed execution. It also makes the relation sequence explicit, allowing each returned endpoint to be associated with a witness path.
+
+The comparison motivates an important distinction between routing and execution. A capsule route selects a local retrieval unit. A directed plan specifies which relation transitions the question permits. Either component can fail independently: routing can omit useful facts, while a correct route can still be traversed with the wrong relation or direction.
+
+\section{Graph Retrieval and Summarization}
+Edge et al.~\cite{graphrag} describe a Graph RAG approach that organizes extracted graph information and uses summaries to support query-focused summarization. The present thesis concerns short directed relation chains over an existing knowledge base. It uses neither a community-detection hierarchy nor LLM-generated capsule summaries.
+
+The phrase ``GraphRAG'' in the repository denotes its own graph-assisted retrieval pipelines. The baseline is dense retrieval plus graph expansion; it is not a reproduction of the Microsoft implementation. This distinction matters because a system-level speed ratio depends on the exact baseline. Results obtained against one local dense-plus-graph implementation do not establish a speed ratio against every graph retrieval architecture.
+
+\section{Centrality and Coverage for Capsule Construction}
+Betweenness centrality measures how often a node lies on shortest paths between other nodes. Brandes gives an efficient dependency-accumulation algorithm for computing this statistic~\cite{brandes}. The capsule builder estimates it from a fixed sample of source nodes on the simple undirected projection. The resulting scores are normalized by the maximum observed score and used as a connector heuristic.
+
+Degree and betweenness capture different structural tendencies. Degree favors a node with many incident facts; betweenness favors a node that bridges shortest paths. Neither statistic directly measures the usefulness of a capsule for a particular question. The construction therefore supplements the first anchor's centrality with marginal closed-neighborhood coverage for later anchors. Query labels are excluded from this offline process.
+
+Coverage is used at two levels. Within a region, it encourages anchor neighborhoods that reach additional nodes. Across the capsule collection, fallback construction ensures every graph node appears somewhere. These are different properties: full node representation does not imply that a selected set of twelve capsules contains every relevant relation edge for a three-hop question.
+
+\section{Relational Graph Representations}
+R-GCN extends graph convolution to relation-labelled edges, using relation-dependent transformations to aggregate neighboring node representations~\cite{rgcn}. Such a model can represent local relational structure, but a structural training objective need not align its embedding space with question semantics.
+
+The project includes an optional R-GCN link-reconstruction experiment with a DistMult decoder. DistMult scores a triple through a diagonal bilinear interaction between entity and relation embeddings~\cite{distmult}. Its symmetry with respect to the head and tail is a limitation for asymmetric relations. The symbolic planner avoids this problem by representing relation direction explicitly rather than inferring direction from a symmetric reconstruction score.
+
+The structural experiment is evaluated with sampled filtered-tail ranking. These scores describe reconstruction among a sampled candidate set; they are not full-entity ranking scores or answer-set accuracy. A decreasing reconstruction loss is evidence that the structural objective is being fitted, not proof that the QA system benefits from the learned graph embeddings.
+
+\section{Language Models and Answer Contracts}
+The generation diagnostic uses a local Qwen3-family model~\cite{qwen}. Both systems receive their own saved evidence contexts and use the same model, decoding settings, and complete-set answer requirement. This isolates the effect of the evidence supplied to that generator more directly than a comparison that allows only one system to answer symbolically.
+
+The output contract is part of the task definition. A question that permits several answers should not be evaluated as correct after returning only one plausible entity. The project therefore asks the model to emit all distinct supported answers in a JSON list. The evaluator normalizes and compares entity sets rather than rewarding incidental substring overlap.
+
+\section{Research Gap and Positioning}
+The reviewed approaches motivate connected retrieval, explicit multi-hop reasoning, and a clear separation between evidence and answers. The gap addressed here is an implementation-oriented one: constructing bounded graph retrieval units while preserving omitted facts, then measuring how a lightweight learned plan interacts with these units on MetaQA.
+
+\begin{table}[H]
+\centering\small
+\caption{Conceptual positioning of the implemented components.}
+\label{tab:positioning}
+\begin{tabularx}{\textwidth}{L{3.0cm}YY}
+\toprule Component & Primary role & Evaluation implication\\\midrule
+Dense-plus-graph baseline & Semantic fact ranking and neighborhood expansion & Includes query embedding cost\\
+Connected capsules & Bounded local graph organization & Requires a capsule-only ablation\\
+Portal facts & Preserve omitted authoritative edges & Retains full-KB access\\
+Learned relation planner & Predict an ordered directed relation sequence & Uses task supervision at training time\\
+Symbolic executor & Follow relations and return supported endpoints & Measures set QA without an LLM\\
+Optional R-GCN & Reconstruct relational structure & Link ranking is separate from QA\\
+Shared local generator & Turn rendered evidence into complete answers & Requires matched prompts and question IDs\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The system is consequently evaluated as a combination of components, with narrower ablations used to determine which claims are supported. Its scientific value lies in the explicit construction rules, evidence-consistent execution, and measured component limitations rather than an unqualified claim that a particular centrality statistic is universally superior.

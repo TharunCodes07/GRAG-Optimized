@@ -1,0 +1,133 @@
+\section{Construction Overview}
+The capsule builder operates on graph structure alone. Its inputs are stable node and edge IDs, directed relation labels, provenance, and positive construction budgets. It outputs the capsule collection, canonical owners, a weighted supergraph, portal IDs, and descriptive statistics. The active schema-6 path uses connected region growth, centrality-aware anchor selection, bounded expansion, repair, deduplication, and coverage fallback~\cite{project}.
+
+\begin{figure}[H]
+\centering\input{figures/construction}
+\caption[Capsule construction stages]{Construction stages and the separation between heuristic selection and invariant-preserving repair. The final portal pass retains every fact omitted from capsule contents.}
+\label{fig:construction}
+\end{figure}
+
+\section{Graph Projection and Hub Detection}
+Two degree notions are used deliberately. The incident-edge degree $d_e(v)$ counts distinct incident edge IDs and is used for hub detection and degree-based anchors. Parallel facts count separately, while a self-loop ID counts once. The simple degree $d_s(v)$ counts distinct adjacent nodes, excluding $v$, in the undirected projection $G_s$. It is used during region growth and centrality estimation.
+
+The hub threshold is
+\begin{equation}
+t_h=\max\{3,\operatorname{percentile}_{95}(\{d_e(v):v\in V\})\}.
+\end{equation}
+Nodes with $d_e(v)\ge t_h$ are marked as hubs. They are retained as graph nodes. Expansion limits how many ranked entries are explored at a hub, rather than deleting hubs or imposing a hard final hub fraction on capsules.
+
+\section{Sampled Shortest-Path Betweenness}
+The construction samples up to $k$ distinct source nodes using a fixed seed. A BFS from each source $t$ counts shortest paths and records predecessor nodes. A reverse traversal accumulates the Brandes-style dependency~\cite{brandes}:
+\begin{equation}
+\delta_t(v)=\sum_{w:v\in\operatorname{Pred}_t(w)}
+\frac{\sigma_t(v)}{\sigma_t(w)}(1+\delta_t(w)).
+\end{equation}
+Here $\sigma_t(v)$ is the number of shortest paths from $t$ to $v$. Non-source dependencies are accumulated and max-normalized:
+\begin{equation}
+\widehat b(v)=\sum_{t\in T,t\ne v}\delta_t(v),\qquad
+b(v)=\frac{\widehat b(v)}{Z},\qquad
+Z=\begin{cases}\max_u\widehat b(u),&\max_u\widehat b(u)>0,\\1,&\text{otherwise}.\end{cases}
+\end{equation}
+The divisor is the maximum observed value when positive and one otherwise. The scores are sampled and normalized for ranking; they are not the conventional all-pairs normalized betweenness statistic.
+
+The evaluated preset uses 16 sampled sources and seed 42. The degree strategy skips the betweenness computation and uses zero centrality values wherever downstream construction expects that field. Therefore the anchor ablation changes strategy-dependent construction inputs, not merely the first anchor's name.
+
+\section{Bounded Connected Regions}
+Region growth uses the simple undirected adjacency. Initial seeds are sorted by decreasing simple degree, with stable IDs resolving ties. From each unassigned seed, BFS grows a connected region up to $R_{\max}$. Candidate neighbors prioritize unassigned nodes and remaining adjacency opportunities.
+
+A region can reuse a previously assigned connector if that connector still reaches unassigned nodes and the reuse quota permits it. Reused connectors count toward the region capacity. The quota is separate from the capsule's outside-region allowance. Every inserted node is adjacent to a node already in the region, so the region remains connected.
+
+This procedure is a deterministic bounded construction heuristic, not a community-detection optimization. It does not use Leiden or PageRank. A graph can produce many small regions and overlapping connector memberships; the subsequent capsule phase operates within this region structure.
+
+\section{Anchor Selection}
+Let $N^+(v)=N(v)\cup\{v\}$ be the closed neighborhood in $G_s$. For the betweenness-and-coverage strategy, the first anchor favors the highest $b(v)$, then outside-region reach and stable ID. For subsequent anchors, let $U$ be the union of closed neighborhoods of previously selected anchors in that region. Candidates first maximize
+\begin{equation}
+\Delta(v)=|N^+(v)\setminus U|,
+\end{equation}
+then betweenness, outside-region reach, and stable ID. The rule is lexicographic, rather than an arbitrary weighted sum of incomparable scores.
+
+The degree strategy repeatedly selects the remaining node with the largest incident-edge degree, breaking ties by ID. Both strategies stop at the configured number of anchors or when no candidates remain. The set $U$ measures anchor-neighborhood coverage within this selection procedure. It is distinct from the global membership set used to track nodes represented by already built capsules.
+
+\section{Relation-Balanced Expansion}
+A capsule begins at its anchor. Neighbor-edge entries at an expanded node are grouped by the pair $(\text{relation},\text{outgoing flag})$. Within each group, entries are ranked by whether their neighbor is already globally covered, whether it lies outside the region, decreasing betweenness, increasing incident-edge degree, and stable node and edge IDs. New coverage and region-local nodes are preferred.
+
+The builder visits groups in sorted order and takes entries round-robin. At a hub it retains only the first 20 ranked expansion entries. This prevents one high-frequency relation-direction group from consuming the entire expansion opportunity. It does not guarantee equal group representation after a node or edge budget is exhausted.
+
+Growth is limited by offline depth $h$, node capacity, edge capacity, and the outside-region allowance. The evaluated offline depth is two, while query execution may follow three relations. The two depths serve different purposes and should not be conflated.
+
+After node growth, an internal-edge completion pass adds original edges whose endpoints are already selected, as long as edge capacity remains. The hub cap consequently limits node expansion, not the final retained degree of a hub. Edge direction and relation type are unchanged throughout.
+
+\section{Repair, Deduplication, and Node Coverage}
+Repair validates the anchor and candidate membership, then performs BFS from the anchor over candidate edges. It reserves a connecting edge for each newly retained node before adding further internal edges. Both endpoints of every retained edge must belong to the repaired node set. Metadata and the routing description are regenerated from the repaired content, avoiding descriptions of facts no longer retained.
+
+Identical capsules are deduplicated using sorted node and edge membership signatures. If node coverage is enabled, each still-uncovered region node can seed a fallback capsule. Even an isolated node can receive a singleton capsule. Deduplication is repeated after fallback.
+
+The configured five-capsule-per-region limit governs the normal anchor phase. Coverage fallback can exceed that count. Treating it as a total hard cap would contradict the full-node-coverage requirement.
+
+\begin{algorithm}[htbp]
+\caption{Build connected capsules with coverage and portals}
+\label{alg:capsules}
+\small
+\begin{algorithmic}[1]
+\Require Directed graph $G$, positive budgets, fixed seed, strategy
+\Ensure Capsules $\mathcal C$, owners $O$, supergraph $S$, portals $P$
+\State Compute incident degrees and hub set
+\State Estimate sampled betweenness, or use zeros for degree strategy
+\State $\mathcal R\gets$ \Call{ConnectedRegions}{$G,R_{\max}$}
+\State $\mathcal C\gets\varnothing$; $\mathrm{Covered}\gets\varnothing$
+\For{each $R$ in construction order}
+\State Select up to $A_{\max}$ anchors using the configured strategy
+\For{each anchor in the normal-phase limit}
+\If{$R\subseteq\mathrm{Covered}$} \State \textbf{break} \EndIf
+\State $X\gets$ \Call{Expand}{$G,R,a,\mathrm{Covered}$}
+\State $C\gets$ \Call{Repair}{$X$}
+\State Append valid $C$; update $\mathrm{Covered}$
+\EndFor
+\EndFor
+\State Deduplicate membership signatures
+\For{each uncovered node, in stable fallback order}
+\State Build and repair a capsule rooted at that node
+\State Append valid capsule; update $\mathrm{Covered}$
+\EndFor
+\State Deduplicate again and assert $\bigcup_i V_i=V$
+\State Assign first-containing canonical owners in sorted capsule order
+\State $P\gets E\setminus\bigcup_i E_i$; construct owner supergraph from $G$
+\State \Return $(\mathcal C,O,S,P)$
+\end{algorithmic}
+\end{algorithm}
+
+\section{Routing Descriptions and Provenance}
+Capsule summaries are deterministic routing text. They include capsule and anchor IDs, selected entity names, relation labels, and available source information. They are not generated by an LLM and do not replace retained facts as evidence. A route can use a description to locate a capsule, but an answer requires a rendered path with original directed facts.
+
+The primary native branch indexes exact entity membership and skips summary embeddings. Semantic descriptions remain relevant to optional routing experiments and artifact compatibility. Fingerprints record the graph and membership used to build an artifact so that representations trained on a different collection are not silently attached to new capsule IDs.
+
+\section{Portal Preservation}
+\Cref{fig:portals} illustrates why portals are necessary. Capsule budgets can omit an edge even when both endpoints appear in the collection. An omitted edge is not discarded: its stable ID is added to $P$, and the relation index keeps it addressable. Full-fact execution can then follow a plan across capsule boundaries or through an omitted internal fact.
+
+\begin{figure}[H]
+\centering\input{figures/portals}
+\caption[Capsules and omitted portal facts]{Illustrative capsule memberships and portal facts. Solid edges are retained in capsule content; dashed amber edges are omitted from all capsule edge sets and retained in the portal index. A portal can connect nodes with the same canonical owner.}
+\label{fig:portals}
+\end{figure}
+
+\section{Construction Properties}
+\begin{proposition}
+For valid endpoints and positive budgets, every repaired capsule contains its anchor, has no dangling edge, respects node and edge capacities, and is weakly connected.
+\end{proposition}
+\begin{proof}
+Repair initializes from the anchor. Each new node is added through a retained edge to an existing node only when capacities permit. This produces an anchor-rooted spanning tree. Further retained edges have both endpoints already present and are inserted only if edge capacity remains. These operations preserve connectivity and the required capacities.
+\end{proof}
+
+\begin{proposition}
+With coverage fallback enabled, every node is represented by at least one capsule, and every original fact remains addressable through capsule edge membership or the portal index.
+\end{proposition}
+\begin{proof}
+Each uncovered node is eligible to seed a fallback capsule, which can at minimum retain that node as its anchor. Thus the node union covers $V$. By definition, portals are exactly the original edge IDs not present in the capsule edge union. Their union with retained edge IDs is therefore $E$.
+\end{proof}
+
+These statements concern construction validity. They do not establish optimal capsule membership, strong directed connectivity, equal relation coverage, a fixed total capsule count, or complete bounded-query answers. In particular, the outside-region allowance does not constrain pairwise capsule overlap.
+
+\section{Computational Considerations}
+Let $n=|V|$, $m=|E|$, and $m_s$ be the edge count in the simple projection. Sampled centrality costs $O(\min(k,n)(n+m_s))$ after adjacency preparation. Building owners, portals, and supergraph counts requires a graph pass plus capsule membership processing, giving $O(m+\sum_i(|V_i|+|E_i|))$ apart from sorting capsule IDs.
+
+Region and capsule growth additionally rank incident neighbors, revisit overlapping nodes, and may construct many fallback capsules. The hub cap does not avoid inspecting and ranking the incident entries before truncation. The complete construction is therefore not claimed to be globally linear or constant-time per capsule. Its query benefits must be measured separately from offline build cost.

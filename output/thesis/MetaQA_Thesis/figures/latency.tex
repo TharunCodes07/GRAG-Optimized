@@ -1,0 +1,7 @@
+\begin{tikzpicture}
+\begin{axis}[thesisaxis,ybar=5pt,bar width=24pt,ymin=0,ymax=215,xtick={2,3},xticklabels={2-hop,3-hop},xlabel={Matched MetaQA test slice},ylabel={Mean retrieval latency (ms)},enlarge x limits=0.65,nodes near coords,nodes near coords style={font=\small,/pgf/number format/fixed,/pgf/number format/precision=2},legend style={at={(0.5,1.07)},anchor=south,legend columns=2}]
+\addplot[fill=ink!75,draw=ink] table[x=hop,y=baseline_mean]{data/latency.dat};
+\addplot[fill=teal,draw=teal] table[x=hop,y=optimized_mean]{data/latency.dat};
+\legend{Dense-plus-graph baseline,Optimized native system}
+\end{axis}
+\end{tikzpicture}

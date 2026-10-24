@@ -1,0 +1,103 @@
+{
+  "checks": [
+    {
+      "run": "native_final/test/betweenness_coverage/planned/1hop:planned",
+      "questions": 500,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "native_final/test/betweenness_coverage/capsule_only/1hop:capsule_only",
+      "questions": 500,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "native_final/test/betweenness_coverage/planned/2hop:planned",
+      "questions": 500,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "native_final/test/betweenness_coverage/capsule_only/2hop:capsule_only",
+      "questions": 500,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "native_final/test/betweenness_coverage/planned/3hop:planned",
+      "questions": 500,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "native_final/test/betweenness_coverage/capsule_only/3hop:capsule_only",
+      "questions": 500,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "cardinality_final/metaqa_normal:qwen_saved_context",
+      "questions": 20,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "cardinality_final/metaqa_optimized:qwen_saved_context",
+      "questions": 20,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "comparison/metaqa_2hop_vanilla_test:normal_grag",
+      "questions": 200,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "comparison/metaqa_2hop_vanilla_test:optimized_grag",
+      "questions": 200,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "comparison/metaqa_3hop_vanilla_test:normal_grag",
+      "questions": 200,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "comparison/metaqa_3hop_vanilla_test:optimized_grag",
+      "questions": 200,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "ablation_final/dev/degree/capsule_only/1hop:capsule_only",
+      "questions": 200,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "ablation_final/dev/degree/capsule_only/2hop:capsule_only",
+      "questions": 200,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "ablation_final/dev/degree/capsule_only/3hop:capsule_only",
+      "questions": 200,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "ablation_final/dev/betweenness_coverage/capsule_only/1hop:capsule_only",
+      "questions": 200,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "ablation_final/dev/betweenness_coverage/capsule_only/2hop:capsule_only",
+      "questions": 200,
+      "means_and_p95_match": true
+    },
+    {
+      "run": "ablation_final/dev/betweenness_coverage/capsule_only/3hop:capsule_only",
+      "questions": 200,
+      "means_and_p95_match": true
+    },
+    {
+      "comparison_hop": 2,
+      "paired_ids_match": true
+    },
+    {
+      "comparison_hop": 3,
+      "paired_ids_match": true
+    }
+  ],
+  "generation_ids_match": true
+}

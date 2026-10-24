@@ -1,0 +1,24 @@
+{
+  "prompt_version": "metaqa_grounded_markdown_v2",
+  "model": "qwen3:4b-instruct",
+  "results": [
+    {
+      "case": "compound_movie_question",
+      "answer": "**Who directed [Titanic]?**  \n- Jean Negulesco  \n- James Cameron  \n\n**Which films did [Christopher Nolan] direct?**  \n- The Dark Knight Rises  \n- Batman Begins  \n- Memento  \n- Inception  \n- The Prestige  \n- Doodlebug  \n- Following  \n- The Dark Knight  \n- Insomnia  \n- Interstellar",
+      "usage": {
+        "input_tokens": 716,
+        "output_tokens": 76,
+        "eval_duration_ns": 1532350000
+      }
+    },
+    {
+      "case": "missing_evidence",
+      "answer": "The retrieved MetaQA evidence does not establish who directed [Titanic].",
+      "usage": {
+        "input_tokens": 512,
+        "output_tokens": 15,
+        "eval_duration_ns": 251768000
+      }
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+# Lightweight web dependencies; existing pipeline dependencies remain in requirements.txt.
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+httpx>=0.27,<1
+python-dotenv>=1.0,<2

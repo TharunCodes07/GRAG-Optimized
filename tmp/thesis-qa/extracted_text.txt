@@ -1,0 +1,2297 @@
+Capsule-Based Graph Retrieval and Learned Relation
+Planning for Multi-Hop Question Answering on MetaQA
+A Thesis
+Submitted in partial fulﬁlment of the requirements for the degree of
+BACHELOR OF TECHNOLOGY
+in
+COMPUTER SCIENCE AND ENGINEERING
+(ARTIFICIAL INTELLIGENCE)
+by
+Dhruv A P
+CB.SC.U4AIE23302
+Renny Harlin D
+CB.SC.U4AIE23334
+Suganth K
+CB.SC.U4AIE23340
+Tharunkumar S
+CB.SC.U4AIE23343
+Department of Computer Science and Engineering (Artiﬁcial Intelligence)
+Amrita School of Computing
+Amrita Vishwa Vidyapeetham
+Coimbatore, India
+October 2026
+
+Department of Computer Science and Engineering (Artiﬁcial Intelligence)
+Amrita School of Computing
+Amrita Vishwa Vidyapeetham
+Coimbatore, India
+BONAFIDE CERTIFICATE
+This is to certify that the thesis entitled “Capsule-Based Graph Retrieval and Learned
+Relation Planning for Multi-Hop Question Answering on MetaQA” submitted by
+Dhruv A P (CB.SC.U4AIE23302), Renny Harlin D (CB.SC.U4AIE23334), Suganth K
+(CB.SC.U4AIE23340), and Tharunkumar S (CB.SC.U4AIE23343) for the award of the de-
+gree of Bachelor of Technology in Computer Science and Engineering (Artiﬁcial
+Intelligence) is a bonaﬁde record of the work carried out under guidance and supervision in
+the Department of Computer Science and Engineering (Artiﬁcial Intelligence), Amrita School
+of Computing, Amrita Vishwa Vidyapeetham, Coimbatore, India. Submitted for the examina-
+tion held on:
+Dr. Archudha A
+Assistant Professor, Thesis Advisor
+Department of Computer Science and Engineering (Artiﬁcial Intelligence)
+Amrita School of Computing, Amrita Vishwa Vidyapeetham
+Coimbatore, India
+Internal Examiner
+External Examiner
+
+Department of Computer Science and Engineering (Artiﬁcial Intelligence)
+Amrita School of Computing
+Amrita Vishwa Vidyapeetham
+Coimbatore, India
+DECLARATION
+We, Dhruv A P (CB.SC.U4AIE23302), Renny Harlin D (CB.SC.U4AIE23334), Suganth
+K (CB.SC.U4AIE23340), and Tharunkumar S (CB.SC.U4AIE23343), declare that the thesis
+entitled “Capsule-Based Graph Retrieval and Learned Relation Planning for Multi-
+Hop Question Answering on MetaQA” is a record of the work carried out by us under
+the guidance of Dr.
+Archudha A, Assistant Professor, in the Department of Computer
+Science and Engineering (Artiﬁcial Intelligence), Amrita School of Computing, Amrita Vishwa
+Vidyapeetham, Coimbatore, India. To the best of our knowledge, this work has not formed
+the basis for the award of any degree, diploma, associateship, fellowship, or similar award to
+any candidate in any university. Sources of concepts, methods, software, and experimental
+evidence used in this thesis are acknowledged in the text and references. Place: Coimbatore
+Date:
+Dhruv A P
+Renny Harlin D
+Suganth K
+Tharunkumar S
+COUNTERSIGNED
+Authorized Countersigning Oﬃcial
+Amrita School of Computing, Amrita Vishwa Vidyapeetham
+Coimbatore, India
+
+Contents
+Acknowledgements
+iv
+List of Figures
+v
+List of Tables
+vi
+Abbreviations
+vii
+List of Symbols
+viii
+Abstract
+ix
+1
+Introduction
+1
+1.1
+Background . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+1
+1.2
+Motivation . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+1
+1.3
+Problem Statement . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+2
+1.4
+Objectives . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+2
+1.5
+Research Questions . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+3
+1.6
+Scope and Contributions . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+3
+2
+Literature Review
+4
+2.1
+Retrieval-Augmented Question Answering
+. . . . . . . . . . . . . . . . . . . . .
+4
+2.2
+MetaQA and Multi-Hop Knowledge-Graph Reasoning . . . . . . . . . . . . . . .
+4
+2.3
+Question-Speciﬁc Graph Retrieval . . . . . . . . . . . . . . . . . . . . . . . . . .
+5
+2.4
+Graph Retrieval and Summarization
+. . . . . . . . . . . . . . . . . . . . . . . .
+5
+2.5
+Centrality and Coverage for Capsule Construction . . . . . . . . . . . . . . . . .
+5
+2.6
+Relational Graph Representations . . . . . . . . . . . . . . . . . . . . . . . . . .
+6
+2.7
+Language Models and Answer Contracts . . . . . . . . . . . . . . . . . . . . . .
+6
+2.8
+Research Gap and Positioning . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+7
+3
+Problem Formulation and System Design
+8
+3.1
+Task Deﬁnition . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+8
+3.2
+Directed Relation Plans
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+8
+3.3
+Capsule Representation . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+9
+i
+
+3.4
+Ownership, Portals, and Supergraph
+. . . . . . . . . . . . . . . . . . . . . . . .
+9
+3.5
+Oﬄine and Online Architecture . . . . . . . . . . . . . . . . . . . . . . . . . . .
+9
+3.6
+Baseline Architecture . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+10
+3.7
+Design Requirements . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+11
+3.8
+Trade-oﬀs
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+11
+4
+Connected Graph Capsule Construction
+12
+4.1
+Construction Overview . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+12
+4.2
+Graph Projection and Hub Detection . . . . . . . . . . . . . . . . . . . . . . . .
+12
+4.3
+Sampled Shortest-Path Betweenness . . . . . . . . . . . . . . . . . . . . . . . . .
+13
+4.4
+Bounded Connected Regions . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+13
+4.5
+Anchor Selection
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+14
+4.6
+Relation-Balanced Expansion
+. . . . . . . . . . . . . . . . . . . . . . . . . . . .
+14
+4.7
+Repair, Deduplication, and Node Coverage . . . . . . . . . . . . . . . . . . . . .
+14
+4.8
+Routing Descriptions and Provenance . . . . . . . . . . . . . . . . . . . . . . . .
+15
+4.9
+Portal Preservation . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+16
+4.10 Construction Properties
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+16
+4.11 Computational Considerations . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+17
+5
+Relation Planning and Query Execution
+18
+5.1
+Learning a Directed Plan from Question Text
+. . . . . . . . . . . . . . . . . . .
+18
+5.2
+Entity Masking and Text Features . . . . . . . . . . . . . . . . . . . . . . . . . .
+18
+5.3
+Classiﬁer and Conﬁdence Gating
+. . . . . . . . . . . . . . . . . . . . . . . . . .
+18
+5.4
+Exact Entity Routing . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+19
+5.5
+Indexed Directed Execution
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+19
+5.6
+Full-Fact and Capsule-Only Scopes . . . . . . . . . . . . . . . . . . . . . . . . .
+20
+5.7
+Fallback Search and Witness Rendering . . . . . . . . . . . . . . . . . . . . . . .
+21
+5.8
+Optional Generated Answers . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+21
+5.9
+Optional Structural Reconstruction . . . . . . . . . . . . . . . . . . . . . . . . .
+22
+5.10 Execution Cost and Limits . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+22
+6
+Implementation and Experimental Protocol
+23
+6.1
+Implementation Structure
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+23
+6.2
+MetaQA Data and Graph Audit . . . . . . . . . . . . . . . . . . . . . . . . . . .
+23
+6.3
+Training and Evaluation Separation . . . . . . . . . . . . . . . . . . . . . . . . .
+24
+6.4
+Experimental Families
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+25
+ii
+
+6.5
+Answer-Set Metrics . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+26
+6.6
+Latency Protocol . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+26
+6.7
+Generation Settings . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+27
+6.8
+Conﬁguration and Platform
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+27
+6.9
+Validity Considerations . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+27
+7
+MetaQA Results and Discussion
+28
+7.1
+Overview of the Evidence
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+28
+7.2
+Constructed Graph and Capsule Collection . . . . . . . . . . . . . . . . . . . . .
+28
+7.3
+Native Symbolic Answer Quality
+. . . . . . . . . . . . . . . . . . . . . . . . . .
+29
+7.4
+Dependence on Selected-Capsule Coverage . . . . . . . . . . . . . . . . . . . . .
+30
+7.5
+Matched Retrieval Latency . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+31
+7.6
+Paired Generated Answers . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+32
+7.7
+Degree versus Betweenness-and-Coverage Anchors . . . . . . . . . . . . . . . . .
+33
+7.8
+Optional R-GCN Training Evidence . . . . . . . . . . . . . . . . . . . . . . . . .
+34
+7.9
+Answer-Set Error Analysis . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+35
+7.10 Answers to the Research Questions . . . . . . . . . . . . . . . . . . . . . . . . .
+36
+8
+Conclusion and Future Work
+37
+8.1
+Summary of the Work
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+37
+8.2
+Main Findings . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+37
+8.3
+Limitations
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+38
+8.4
+Future Work . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+38
+A Experimental Conﬁguration
+39
+References
+40
+iii
+
+Acknowledgements
+We thank our thesis advisor for academic guidance and constructive feedback during the devel-
+opment of this project. We are grateful to the faculty and staﬀof the Department of Computer
+Science and Engineering (Artiﬁcial Intelligence), Amrita School of Computing, Amrita Vishwa
+Vidyapeetham, for the learning environment and institutional support that made this work
+possible.
+We acknowledge the researchers who released MetaQA and the authors of the open-source
+libraries and models used in the implementation. Their publicly available resources enabled
+a reproducible study of graph retrieval, relation planning, and evidence-grounded question
+answering.
+We also thank our peers and families for their encouragement throughout the
+project.
+Dhruv A P
+Renny Harlin D
+Suganth K
+Tharunkumar S
+iv
+
+List of Figures
+1.1
+Multi-hop answer retrieval with directed relations . . . . . . . . . . . . . . . . .
+2
+3.1
+System architecture . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+10
+4.1
+Capsule construction stages
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+12
+4.2
+Capsules and omitted portal facts . . . . . . . . . . . . . . . . . . . . . . . . . .
+16
+5.1
+Query-time planning and answer ﬂow . . . . . . . . . . . . . . . . . . . . . . . .
+21
+6.1
+Separation of construction, learning, and evaluation . . . . . . . . . . . . . . . .
+25
+7.1
+Native exact match and capsule-only ablation
+. . . . . . . . . . . . . . . . . . .
+30
+7.2
+Matched retrieval mean latency . . . . . . . . . . . . . . . . . . . . . . . . . . .
+31
+7.3
+Paired generated-answer quality . . . . . . . . . . . . . . . . . . . . . . . . . . .
+32
+7.4
+Development anchor-strategy ablation . . . . . . . . . . . . . . . . . . . . . . . .
+33
+7.5
+MetaQA structural training curves
+. . . . . . . . . . . . . . . . . . . . . . . . .
+34
+v
+
+List of Tables
+2.1
+Conceptual positioning of the implemented components.
+. . . . . . . . . . . . .
+7
+3.1
+Requirements and their implementation-level checks.
+. . . . . . . . . . . . . . .
+11
+6.1
+Local oﬃcial vanilla question-split sizes. Evaluations use subsets of these splits.
+23
+6.2
+Relation vocabulary in the local native graph. . . . . . . . . . . . . . . . . . . .
+24
+6.3
+MetaQA experiments and their interpretation. . . . . . . . . . . . . . . . . . . .
+25
+7.1
+Recorded MetaQA graph and construction statistics.
+. . . . . . . . . . . . . . .
+28
+7.2
+Native planned QA on 500 stratiﬁed test questions per hop. F1 is macro answer-
+set F1; timing excludes indexing and includes possible background contention.
+.
+29
+7.3
+Capsule-only scope ablation on the same native test samples. . . . . . . . . . . .
+30
+7.4
+Retrieval-only latency on 200 matched MetaQA test questions per hop. Base-
+line includes uncached question embedding; generation and oﬄine indexing are
+excluded. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+31
+7.5
+Final complete-set generation diagnostic: twenty identical MetaQA three-hop
+questions, same local Qwen model and decoding settings. . . . . . . . . . . . . .
+32
+7.6
+Development anchor ablation with selected-capsule-only execution; 200 matched
+questions per hop. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+33
+7.7
+MetaQA structural reconstruction protocol and sampled ranking scores. . . . . .
+34
+7.8
+Native symbolic errors classiﬁed by set precision and recall. . . . . . . . . . . . .
+35
+A.1 MetaQA experimental conﬁguration.
+. . . . . . . . . . . . . . . . . . . . . . . .
+39
+vi
+
+Abbreviations
+Abbreviation
+Expansion
+API
+Application Programming Interface
+BFS
+Breadth-First Search
+CPU
+Central Processing Unit
+EM
+Exact Match
+GPU
+Graphics Processing Unit
+JSON
+JavaScript Object Notation
+KB
+Knowledge Base
+KG
+Knowledge Graph
+LLM
+Large Language Model
+MetaQA
+MoviE Text Audio Question Answering
+MRR
+Mean Reciprocal Rank
+QA
+Question Answering
+RAG
+Retrieval-Augmented Generation
+R-GCN
+Relational Graph Convolutional Network
+SGD
+Stochastic Gradient Descent
+TF-IDF
+Term Frequency–Inverse Document Frequency
+vii
+
+List of Symbols
+Symbol
+Meaning
+G = (V, E)
+Directed relation-labelled graph with nodes V and edge IDs E
+Gs
+Simple undirected projection used in construction
+Ri
+Connected construction region
+Ci
+Capsule with anchor ai, nodes Vi, and edges Ei
+Bi
+Capsule nodes outside its construction region
+C
+Collection of capsules
+P
+Portal edge IDs omitted from all capsule edge sets
+S
+Weighted capsule supergraph
+O(v)
+Canonical owner capsule of node v
+de(v)
+Number of distinct incident edge IDs
+b(v)
+Max-normalized sampled betweenness
+N +(v)
+Closed neighborhood of v in Gs
+Nmax, Emax
+Capsule node and edge capacities
+Rmax
+Region node capacity
+α
+Outside-region allowance relative to node capacity
+π
+Ordered directed relation plan
+Aq, bAq
+Gold and predicted normalized answer sets for question q
+τ
+Plan-conﬁdence acceptance threshold
+viii
+
+Abstract
+Multi-hop question answering over a knowledge graph requires a system to identify an entity,
+follow the correct directed relations, and return a complete answer set. Unrestricted graph
+expansion can produce large contexts, while a small retrieved subgraph can omit the facts
+needed for a later reasoning step. This thesis studies a capsule-based retrieval system for the
+vanilla text questions and native knowledge base of MetaQA.
+The oﬄine method constructs connected, bounded, overlapping graph capsules using sam-
+pled shortest-path betweenness, marginal neighborhood coverage, and relation-balanced expan-
+sion. Repair and fallback construction ensure node coverage, while a portal-edge index retains
+facts omitted from capsule contents. A lightweight classiﬁer learns directed relation plans from
+training questions. At inference, it consumes question text with the bracketed entity masked;
+the linked entity initializes symbolic traversal. Answers are serialized from the endpoints of
+rendered witness paths. An optional language-model branch uses the same complete-answer-set
+contract.
+On 500 stratiﬁed oﬃcial test questions per hop, the planner with retained facts achieves
+answer-set exact match of 93.4%, 97.2%, and 97.0% for one, two, and three hops, respectively.
+Corresponding macro set F1 scores are 97.76%, 99.35%, and 99.79%. In a separate matched
+retrieval experiment with 200 questions per hop, mean two-hop and three-hop latency is 5.80
+and 5.17 ms, compared with 184.86 and 177.64 ms for the repository’s dense-plus-graph baseline.
+A paired 20-question three-hop generation diagnostic obtains 75% exact match with optimized
+evidence and 5% with baseline evidence using the same local Qwen model.
+The capsule-only three-hop exact match is 14.2%, demonstrating the importance of access
+to retained facts. Development ablations do not show a consistent advantage for betweenness
+over degree-based anchors. The evidence therefore supports the combined learned-planning
+and symbolic-execution system on sampled MetaQA questions; it does not isolate capsule
+construction or structural embeddings as the cause of its answer accuracy.
+ix
+
+CHAPTER 1
+Introduction
+1.1 Background
+Question answering over a knowledge graph is a structured retrieval problem. A question can
+name one entity while asking for another entity several relations away. Answering it requires
+the system to interpret the question, identify a starting node, follow relations with the correct
+direction, and retain enough evidence to justify the result. A ﬂuent response is useful only
+when it corresponds to the requested entities and includes every answer required by the task.
+Retrieval-augmented generation combines external evidence with a language model [1].
+When the evidence is a graph, retrieval can preserve explicit relations between entities rather
+than relying entirely on similarity between text fragments. However, graph structure intro-
+duces its own challenges. Large-degree nodes can produce broad expansions; short contexts
+can discard useful paths; and a relation followed backwards can lead to an entity of the wrong
+type.
+This thesis examines these challenges through MetaQA, a movie-domain question-answering
+resource with one-hop, two-hop, and three-hop questions [2]. The study uses its vanilla text
+questions and native knowledge base. The bracketed entity in a question provides an explicit
+starting entity, while the remaining words describe the relation sequence to be executed. The
+answer may contain several entities, so the evaluation requires complete normalized answer
+sets.
+1.2 Motivation
+A dense retrieval baseline can retrieve facts that contain words or meanings close to a question.
+It can then expand a graph neighborhood to collect related evidence. This approach is practical,
+but relevance to the starting entity does not ensure relevance to the complete reasoning chain.
+For example, retrieving actors of a named movie is insuﬃcient when the question asks for the
+directors of other movies featuring those actors. Both the intermediate movie nodes and the
+ﬁnal director relation must survive retrieval.
+The project therefore considers two complementary mechanisms. First, it organizes the
+graph into small connected capsules before questions arrive. A capsule retains directed facts,
+an anchor, membership information, and a deterministic description. Second, it predicts a
+short directed relation plan from question text and executes that plan over indexed facts. A
+portal-edge index preserves facts omitted from capsule contents so that oﬄine budgeting does
+1
+
+1. Introduction
+not destroy the authoritative knowledge base.
+These mechanisms address diﬀerent problems. Capsules organize local graph structure and
+provide a bounded retrieval unit.
+The planner selects the relations relevant to a question.
+Symbolic execution follows those relations and provides witness paths. A rigorous evaluation
+must distinguish their contributions, particularly when high answer accuracy depends on facts
+outside the selected capsules.
+Movie A
+question seed
+Actor
+bridge entity
+Movie B
+related ﬁlm
+Director
+answer endpoint
+actor / out
+actor / in
+director / out
+Question: Who directed the movies featuring actors from Movie A?
+Plan: STARRED_ACTORS/out →STARRED_ACTORS/in →DIRECTED_BY/out
+Figure 1.1. Illustrative three-hop retrieval: a movie leads to an actor, the actor leads to another
+movie through an incoming actor relation, and that movie leads to a director. The small graph is
+explanatory and is not an experimental record.
+1.3 Problem Statement
+The central problem is to answer a MetaQA question with a complete set of supported entities
+while controlling query-time retrieval work.
+Given a directed graph G, a natural-language
+question q, and its linked seed entity, the system must select and render witness paths whose
+endpoints satisfy the relation sequence expressed by q. The rendered context and returned
+answer must agree: an answer endpoint that is not supported by a retained, rendered path
+should not be returned.
+Oﬄine construction must satisfy a second requirement. Capsule size limits should create
+manageable retrieval units without silently dropping nodes or facts from the searchable knowl-
+edge base. Node coverage is repaired by adding fallback capsules, and omitted facts are retained
+as portals. These guarantees preserve access; they do not guarantee that every bounded query
+ﬁnds every correct answer.
+1.4 Objectives
+The work has ﬁve objectives:
+1. Construct deterministic, connected graph capsules with explicit node and edge capacities,
+relation-balanced expansion, and complete node coverage.
+2. Preserve omitted directed facts through a portal index and describe precisely which graph
+properties the construction guarantees.
+2
+
+1. Introduction
+3. Learn a lightweight question-to-relation planner using training labels while excluding test
+labels and answers from runtime inference.
+4. Compare the complete optimized system with the repository’s dense-plus-graph baseline
+under matched MetaQA retrieval and generation protocols.
+5. Measure capsule-only and anchor-strategy ablations so that observed gains are attributed
+to the components actually responsible for them.
+1.5 Research Questions
+The experiments are organized around four research questions. RQ1 asks whether the learned
+planner and symbolic executor can recover complete answer sets across all three MetaQA
+hop levels. RQ2 asks whether the complete system reduces retrieval latency relative to the
+repository baseline on matched questions. RQ3 asks how much answer quality depends on
+access to facts beyond selected capsules. RQ4 asks whether sampled betweenness with coverage
+produces a consistent capsule-only advantage over degree-based anchors.
+An additional diagnostic examines whether better retrieved evidence improves generated
+answers when both systems use the same local language model and the same complete-set
+output requirement. This diagnostic is smaller than the symbolic experiment and is interpreted
+at its own sample size.
+1.6 Scope and Contributions
+All empirical results in this thesis concern MetaQA. The study covers the native movie knowl-
+edge base and vanilla text questions with one to three hops. It reports sampled oﬃcial test
+evaluations, development ablations, optional structural reconstruction, and a small paired gen-
+eration diagnostic. It does not present full oﬃcial test-set scores or claim a new oﬃcial bench-
+mark ranking.
+The main contribution is an implementation and evaluation of a combined system with
+bounded connected capsules, complete retained-fact access, learned directed relation planning,
+and evidence-consistent answer serialization. A second contribution is the construction speci-
+ﬁcation: its connectivity, capacity, coverage, and portal properties are stated separately from
+heuristic quality choices. A third is the evidence-based component analysis, which exposes the
+limits of capsule-only retrieval and avoids equating link reconstruction with question-answering
+accuracy [3].
+3
+
+CHAPTER 2
+Literature Review
+2.1 Retrieval-Augmented Question Answering
+Lewis et al. [1] formulate retrieval-augmented generation as a combination of parametric
+language-model knowledge and retrieved non-parametric evidence. Its relevance to this thesis
+is the separation of retrieval from generation: the generator receives external evidence rather
+than relying only on its parameters.
+That separation also suggests separate evaluation of
+retrieval quality and generated-answer quality.
+Dense passage retrieval learns representations for questions and passages and ranks pas-
+sages using vector similarity [4]. The repository baseline follows the broader dense-retrieval
+idea but uses a local Nomic embedding model, not the trained DPR model. Nomic Embed
+provides a documented text-embedding architecture and released training resources [5]. In this
+project, each MetaQA fact is represented as a text evidence unit, and its vector supports initial
+retrieval. The experiments evaluate this local pipeline; they do not reproduce the published
+DPR experiments.
+Dense similarity is valuable for relevance ranking, but a score for an individual fact does
+not encode the full correctness of a directed multi-hop chain. A fact describing a movie and its
+actor can be highly relevant even when the question ultimately requests writers or release years.
+Graph traversal therefore complements dense retrieval by connecting facts. The remaining
+design question is how to limit expansion while retaining complete answer evidence.
+2.2 MetaQA and Multi-Hop Knowledge-Graph Reasoning
+Zhang et al. [2] introduce variational reasoning for question answering with a knowledge graph
+and release MetaQA. The resource provides question-answer pairs at multiple hop levels, with
+explicit topic entities and potentially multiple answers. Its native relational structure makes
+it suitable for studying the distinction between identifying a relation sequence and executing
+that sequence correctly.
+This thesis uses training question-type labels to train a relation classiﬁer. At runtime, the
+classiﬁer receives masked question text; it does not receive the benchmark’s type annotation.
+This is a supervised semantic-planning design. It should be distinguished from learning solely
+from answer supervision or discovering latent paths without question-type supervision.
+The oﬃcial formatting places a topic entity in square brackets and separates multiple answers
+using a vertical bar [6]. That explicit entity signal reduces the entity-linking diﬃculty compared
+4
+
+2. Literature Review
+with unmarked natural-language input. It is a useful experimental condition, but it also narrows
+the interpretation of high accuracy: the reported results concern this input contract and the
+observed MetaQA question templates.
+2.3 Question-Speciﬁc Graph Retrieval
+GRAFT-Net builds a question-speciﬁc subgraph and reasons jointly over entities, relations, and
+linked text [7]. Its central lesson for this project is that retrieval should expose a connected
+structure that a reasoning component can use. Merely retrieving isolated facts can miss a
+bridge entity even when several relevant facts are present.
+PullNet uses iterative retrieval to expand a question-speciﬁc graph and a graph neural
+network to select expansions and answers [8].
+The present system instead uses an oﬄine
+capsule collection and a lightweight directed relation classiﬁer. This trades some query-speciﬁc
+adaptation for inexpensive indexed execution. It also makes the relation sequence explicit,
+allowing each returned endpoint to be associated with a witness path.
+The comparison motivates an important distinction between routing and execution.
+A
+capsule route selects a local retrieval unit. A directed plan speciﬁes which relation transitions
+the question permits. Either component can fail independently: routing can omit useful facts,
+while a correct route can still be traversed with the wrong relation or direction.
+2.4 Graph Retrieval and Summarization
+Edge et al. [9] describe a Graph RAG approach that organizes extracted graph information and
+uses summaries to support query-focused summarization. The present thesis concerns short
+directed relation chains over an existing knowledge base. It uses neither a community-detection
+hierarchy nor LLM-generated capsule summaries.
+The phrase “GraphRAG” in the repository denotes its own graph-assisted retrieval pipelines.
+The baseline is dense retrieval plus graph expansion; it is not a reproduction of the Microsoft
+implementation. This distinction matters because a system-level speed ratio depends on the
+exact baseline. Results obtained against one local dense-plus-graph implementation do not
+establish a speed ratio against every graph retrieval architecture.
+2.5 Centrality and Coverage for Capsule Construction
+Betweenness centrality measures how often a node lies on shortest paths between other nodes.
+Brandes gives an eﬃcient dependency-accumulation algorithm for computing this statistic [10].
+The capsule builder estimates it from a ﬁxed sample of source nodes on the simple undirected
+projection. The resulting scores are normalized by the maximum observed score and used as a
+connector heuristic.
+5
+
+2. Literature Review
+Degree and betweenness capture diﬀerent structural tendencies. Degree favors a node with
+many incident facts; betweenness favors a node that bridges shortest paths. Neither statistic
+directly measures the usefulness of a capsule for a particular question. The construction there-
+fore supplements the ﬁrst anchor’s centrality with marginal closed-neighborhood coverage for
+later anchors. Query labels are excluded from this oﬄine process.
+Coverage is used at two levels. Within a region, it encourages anchor neighborhoods that
+reach additional nodes. Across the capsule collection, fallback construction ensures every graph
+node appears somewhere. These are diﬀerent properties: full node representation does not
+imply that a selected set of twelve capsules contains every relevant relation edge for a three-
+hop question.
+2.6 Relational Graph Representations
+R-GCN extends graph convolution to relation-labelled edges, using relation-dependent transfor-
+mations to aggregate neighboring node representations [11]. Such a model can represent local
+relational structure, but a structural training objective need not align its embedding space with
+question semantics.
+The project includes an optional R-GCN link-reconstruction experiment with a DistMult
+decoder. DistMult scores a triple through a diagonal bilinear interaction between entity and
+relation embeddings [12].
+Its symmetry with respect to the head and tail is a limitation
+for asymmetric relations. The symbolic planner avoids this problem by representing relation
+direction explicitly rather than inferring direction from a symmetric reconstruction score.
+The structural experiment is evaluated with sampled ﬁltered-tail ranking. These scores de-
+scribe reconstruction among a sampled candidate set; they are not full-entity ranking scores or
+answer-set accuracy. A decreasing reconstruction loss is evidence that the structural objective
+is being ﬁtted, not proof that the QA system beneﬁts from the learned graph embeddings.
+2.7 Language Models and Answer Contracts
+The generation diagnostic uses a local Qwen3-family model [13]. Both systems receive their
+own saved evidence contexts and use the same model, decoding settings, and complete-set
+answer requirement. This isolates the eﬀect of the evidence supplied to that generator more
+directly than a comparison that allows only one system to answer symbolically.
+The output contract is part of the task deﬁnition. A question that permits several answers
+should not be evaluated as correct after returning only one plausible entity.
+The project
+therefore asks the model to emit all distinct supported answers in a JSON list. The evaluator
+normalizes and compares entity sets rather than rewarding incidental substring overlap.
+6
+
+2. Literature Review
+2.8 Research Gap and Positioning
+The reviewed approaches motivate connected retrieval, explicit multi-hop reasoning, and a
+clear separation between evidence and answers. The gap addressed here is an implementation-
+oriented one: constructing bounded graph retrieval units while preserving omitted facts, then
+measuring how a lightweight learned plan interacts with these units on MetaQA.
+Table 2.1. Conceptual positioning of the implemented components.
+Component
+Primary role
+Evaluation implication
+Dense-plus-graph
+baseline
+Semantic fact ranking and
+neighborhood expansion
+Includes query embedding cost
+Connected
+capsules
+Bounded local graph organization
+Requires a capsule-only ablation
+Portal facts
+Preserve omitted authoritative edges
+Retains full-KB access
+Learned relation
+planner
+Predict an ordered directed relation
+sequence
+Uses task supervision at training time
+Symbolic
+executor
+Follow relations and return
+supported endpoints
+Measures set QA without an LLM
+Optional R-GCN
+Reconstruct relational structure
+Link ranking is separate from QA
+Shared local
+generator
+Turn rendered evidence into complete
+answers
+Requires matched prompts and
+question IDs
+The system is consequently evaluated as a combination of components, with narrower ab-
+lations used to determine which claims are supported. Its scientiﬁc value lies in the explicit
+construction rules, evidence-consistent execution, and measured component limitations rather
+than an unqualiﬁed claim that a particular centrality statistic is universally superior.
+7
+
+CHAPTER 3
+Problem Formulation and System Design
+3.1 Task Deﬁnition
+Let G = (V, E) be a directed, relation-labelled knowledge graph.
+Each edge has a stable
+identiﬁer, head, tail, relation type, and provenance. An edge e = (u, r, v) represents a fact
+whose direction is from u to v. Parallel facts may have distinct IDs, so the implementation
+distinguishes edge identity from a simple adjacency relationship.
+For a question q, let Zq ⊆V be the linked seed nodes and Aq the gold normalized answer
+set. The system produces a predicted set bAq and a collection of rendered witness paths Wq. A
+valid returned answer should be the endpoint of at least one path in Wq. The task is to recover
+the complete answer set rather than only one matching entity:
+bAq = {name(end(w)) : w ∈Wq}.
+(3.1)
+The expression is applied after path selection and context truncation. If a witness does not ﬁt
+within the rendered context, its endpoint is not automatically retained in the answer.
+3.2 Directed Relation Plans
+A plan is an ordered sequence
+π = ((r1, d1), . . . , (rℓ, dℓ)),
+dj ∈{in, out}.
+(3.2)
+For dj = out, traversal follows an edge from its head to its tail. For dj = in, it follows the same
+stored fact from tail to head. The fact retains its original direction; the traversal direction
+states how the query uses it.
+For example, movies directed by a named person use the incoming direction of DIRECTED_BY,
+because the KB stores movie-to-director facts. Asking for actors in those movies adds an out-
+going STARRED_ACTORS step. This distinction prevents the executor from treating all neighbors
+as semantically interchangeable.
+8
+
+3. Problem Formulation and System Design
+3.3 Capsule Representation
+Each capsule is represented as
+Ci = (ai, Ri, Vi, Ei, Bi, ηi, si),
+Bi = Vi \ Ri,
+(3.3)
+where ai is the anchor, Ri the construction region, Vi and Ei the retained membership, Bi the
+outside-region nodes, ηi the provenance metadata, and si the routing description. Capsules
+can overlap. Their connectivity is weak connectivity in the undirected projection, not strong
+directed reachability.
+For conﬁgured capacities Nmax and Emax, each capsule satisﬁes
+|Vi| ≤Nmax,
+|Ei| ≤Emax,
+ai ∈Vi.
+(3.4)
+The outside-region allowance is |Bi| ≤⌊αNmax⌋. It is a fraction of maximum capacity, not a
+fraction of the actual capsule size or a limit on pairwise capsule overlap.
+3.4 Ownership, Portals, and Supergraph
+Let EC =
+S
+i Ei be the distinct edge IDs represented by at least one capsule. Deﬁne the portal
+index as
+P = E \ EC.
+(3.5)
+Thus EC ∪P = E: every original fact remains addressable. Portals may connect two diﬀer-
+ent capsule owners or two nodes with the same owner. They are deﬁned by omitted edge
+membership, not merely by crossing a region boundary.
+When capsules are processed in sorted capsule-ID order, the ﬁrst capsule containing a node
+becomes its canonical owner O(v). The capsule supergraph S is an undirected weighted graph.
+For each original fact with O(u) ̸= O(v), the corresponding owner-to-owner weight is incre-
+mented. This gives a coarse structural connection between owners while the authoritative fact
+keeps its original direction and relation.
+3.5 Oﬄine and Online Architecture
+Figure 3.1 separates preparation from query execution. Oﬄine preparation parses the native
+KB, builds the graph and capsule collection, and creates entity, relation, membership, and
+portal indexes. The relation planner is trained separately using training question-type labels
+and checked on development questions. Capsule construction receives no questions, answer
+sets, or supporting labels.
+9
+
+3. Problem Formulation and System Design
+MetaQA
+native knowledge base
+Connected capsule
+construction
+Capsules and portals
+entity / relation maps
+Training questions
+and type labels
+TF-IDF relation
+planner artifact
+OFFLINE PREPARATION
+ONLINE QUERY
+Question text
+and bracketed seed
+Entity routing
+predict directed plan
+Indexed traversal
+and witness selection
+Render witness paths
+within context budget
+Symbolic endpoint
+answer set
+Optional local LLM
+complete answer set
+Gold answers are used
+only by the evaluator.
+Figure 3.1.
+Oﬄine construction and online MetaQA execution. The relation planner is trained
+separately from capsule construction. The optional LLM branch consumes rendered evidence; the
+symbolic branch serializes witness endpoints directly.
+Online processing links the bracketed entity, routes relevant capsules, predicts a directed
+plan, and traverses indexed relations. The primary native branch uses exact-entity routing
+and skips query embeddings. The selected capsules remain a routing and fallback structure;
+accepted plans can use the authoritative fact indexes, including portal facts. Consequently, the
+primary branch is not restricted to a merged twelve-capsule subgraph.
+3.6 Baseline Architecture
+The repository baseline stores a vector for every MetaQA fact. At query time, it embeds the
+question, ranks source facts, identiﬁes entity seeds, expands a bounded graph neighborhood,
+ranks graph evidence, and renders the context. It can then send that context to the shared
+local generator.
+The baseline and optimized system are compared using the same question IDs, full KB, and
+context-character ceiling. They diﬀer in more than capsule construction: the optimized system
+has supervised relation planning and skips native query embeddings. The matched latency
+experiment therefore measures the cost of the complete local systems rather than a controlled
+10
+
+3. Problem Formulation and System Design
+single-component capsule replacement.
+3.7 Design Requirements
+Table 3.1. Requirements and their implementation-level checks.
+Requirement
+Check or contract
+Correct fact
+direction
+Store head, relation, and tail; execute explicit in/out steps
+Bounded capsules
+Check node and edge capacities during growth and repair
+Connected
+membership
+Preserve an anchor-rooted retained spanning tree
+Node coverage
+Add fallback capsules until every graph node is represented
+Fact retention
+Index E \ S
+i Ei as portals
+Answer consistency
+Serialize endpoints only from rendered witness paths
+Runtime label
+separation
+Supply question text and entity links, not gold type or answers
+Reproducible
+evidence
+Save conﬁgurations, sample IDs, metrics, and ﬁngerprints
+3.8 Trade-oﬀs
+Keeping portals preserves the authoritative graph and avoids losing facts during oﬄine budget-
+ing. It also means that capsules are not a lossless replacement for the full KB’s storage. The
+intended reduction is in query work and evidence volume, not elimination of all original facts.
+Explicit relation planning is inexpensive for short, template-based questions. However, its
+label space limits what it can express. A conjunction, comparison, or negation outside the
+observed templates may require richer planning. Conﬁdence gating and fallback search reduce
+brittle execution, but they do not make the classiﬁer universally general.
+Finally, a bounded answer context can still omit endpoints from a large answer set. The ex-
+ecutor’s witness deduplication limits combinatorial growth, while the rendering contract avoids
+returning unsupported answers. The resulting system favors traceable answers under explicit
+budgets; full fact availability alone does not remove the need to study answer completeness.
+11
+
+CHAPTER 4
+Connected Graph Capsule Construction
+4.1 Construction Overview
+The capsule builder operates on graph structure alone. Its inputs are stable node and edge IDs,
+directed relation labels, provenance, and positive construction budgets. It outputs the capsule
+collection, canonical owners, a weighted supergraph, portal IDs, and descriptive statistics. The
+active schema-6 path uses connected region growth, centrality-aware anchor selection, bounded
+expansion, repair, deduplication, and coverage fallback [3].
+Directed graph
+with stable fact IDs
+Connected regions
+and hub statistics
+Sampled betweenness
+or degree
+Coverage-aware
+anchor selection
+Relation-balanced
+bounded expansion
+Connected repair
+and descriptions
+Deduplication and
+coverage fallback
+Owners, supergraph
+and portal facts
+Queryable capsules
+complete fact access
+Figure 4.1.
+Construction stages and the separation between heuristic selection and invariant-
+preserving repair. The ﬁnal portal pass retains every fact omitted from capsule contents.
+4.2 Graph Projection and Hub Detection
+Two degree notions are used deliberately. The incident-edge degree de(v) counts distinct in-
+cident edge IDs and is used for hub detection and degree-based anchors. Parallel facts count
+separately, while a self-loop ID counts once. The simple degree ds(v) counts distinct adja-
+cent nodes, excluding v, in the undirected projection Gs. It is used during region growth and
+centrality estimation.
+The hub threshold is
+th = max{3, percentile95({de(v) : v ∈V })}.
+(4.1)
+Nodes with de(v) ≥th are marked as hubs. They are retained as graph nodes. Expansion
+12
+
+4. Connected Graph Capsule Construction
+limits how many ranked entries are explored at a hub, rather than deleting hubs or imposing
+a hard ﬁnal hub fraction on capsules.
+4.3 Sampled Shortest-Path Betweenness
+The construction samples up to k distinct source nodes using a ﬁxed seed. A BFS from each
+source t counts shortest paths and records predecessor nodes. A reverse traversal accumulates
+the Brandes-style dependency [10]:
+δt(v) =
+X
+w:v∈Predt(w)
+σt(v)
+σt(w)(1 + δt(w)).
+(4.2)
+Here σt(v) is the number of shortest paths from t to v. Non-source dependencies are accumu-
+lated and max-normalized:
+bb(v) =
+X
+t∈T,t̸=v
+δt(v),
+b(v) =
+bb(v)
+Z ,
+Z =
+
+
+
+
+
+maxu bb(u),
+maxu bb(u) > 0,
+1,
+otherwise.
+(4.3)
+The divisor is the maximum observed value when positive and one otherwise.
+The scores
+are sampled and normalized for ranking; they are not the conventional all-pairs normalized
+betweenness statistic.
+The evaluated preset uses 16 sampled sources and seed 42. The degree strategy skips the
+betweenness computation and uses zero centrality values wherever downstream construction
+expects that ﬁeld.
+Therefore the anchor ablation changes strategy-dependent construction
+inputs, not merely the ﬁrst anchor’s name.
+4.4 Bounded Connected Regions
+Region growth uses the simple undirected adjacency. Initial seeds are sorted by decreasing sim-
+ple degree, with stable IDs resolving ties. From each unassigned seed, BFS grows a connected
+region up to Rmax. Candidate neighbors prioritize unassigned nodes and remaining adjacency
+opportunities.
+A region can reuse a previously assigned connector if that connector still reaches unassigned
+nodes and the reuse quota permits it. Reused connectors count toward the region capacity. The
+quota is separate from the capsule’s outside-region allowance. Every inserted node is adjacent
+to a node already in the region, so the region remains connected.
+This procedure is a deterministic bounded construction heuristic, not a community-detection
+optimization. It does not use Leiden or PageRank. A graph can produce many small regions
+and overlapping connector memberships; the subsequent capsule phase operates within this
+region structure.
+13
+
+4. Connected Graph Capsule Construction
+4.5 Anchor Selection
+Let N +(v) = N(v) ∪{v} be the closed neighborhood in Gs. For the betweenness-and-coverage
+strategy, the ﬁrst anchor favors the highest b(v), then outside-region reach and stable ID. For
+subsequent anchors, let U be the union of closed neighborhoods of previously selected anchors
+in that region. Candidates ﬁrst maximize
+∆(v) = |N +(v) \ U|,
+(4.4)
+then betweenness, outside-region reach, and stable ID. The rule is lexicographic, rather than
+an arbitrary weighted sum of incomparable scores.
+The degree strategy repeatedly selects the remaining node with the largest incident-edge
+degree, breaking ties by ID. Both strategies stop at the conﬁgured number of anchors or when
+no candidates remain. The set U measures anchor-neighborhood coverage within this selection
+procedure. It is distinct from the global membership set used to track nodes represented by
+already built capsules.
+4.6 Relation-Balanced Expansion
+A capsule begins at its anchor. Neighbor-edge entries at an expanded node are grouped by
+the pair (relation, outgoing ﬂag).
+Within each group, entries are ranked by whether their
+neighbor is already globally covered, whether it lies outside the region, decreasing betweenness,
+increasing incident-edge degree, and stable node and edge IDs. New coverage and region-local
+nodes are preferred.
+The builder visits groups in sorted order and takes entries round-robin. At a hub it retains
+only the ﬁrst 20 ranked expansion entries. This prevents one high-frequency relation-direction
+group from consuming the entire expansion opportunity. It does not guarantee equal group
+representation after a node or edge budget is exhausted.
+Growth is limited by oﬄine depth h, node capacity, edge capacity, and the outside-region
+allowance. The evaluated oﬄine depth is two, while query execution may follow three relations.
+The two depths serve diﬀerent purposes and should not be conﬂated.
+After node growth, an internal-edge completion pass adds original edges whose endpoints
+are already selected, as long as edge capacity remains. The hub cap consequently limits node ex-
+pansion, not the ﬁnal retained degree of a hub. Edge direction and relation type are unchanged
+throughout.
+4.7 Repair, Deduplication, and Node Coverage
+Repair validates the anchor and candidate membership, then performs BFS from the anchor
+over candidate edges. It reserves a connecting edge for each newly retained node before adding
+14
+
+4. Connected Graph Capsule Construction
+further internal edges. Both endpoints of every retained edge must belong to the repaired node
+set. Metadata and the routing description are regenerated from the repaired content, avoiding
+descriptions of facts no longer retained.
+Identical capsules are deduplicated using sorted node and edge membership signatures. If
+node coverage is enabled, each still-uncovered region node can seed a fallback capsule. Even
+an isolated node can receive a singleton capsule. Deduplication is repeated after fallback.
+The conﬁgured ﬁve-capsule-per-region limit governs the normal anchor phase. Coverage
+fallback can exceed that count. Treating it as a total hard cap would contradict the full-node-
+coverage requirement.
+Algorithm 1 Build connected capsules with coverage and portals
+Require: Directed graph G, positive budgets, ﬁxed seed, strategy
+Ensure: Capsules C, owners O, supergraph S, portals P
+1: Compute incident degrees and hub set
+2: Estimate sampled betweenness, or use zeros for degree strategy
+3: R ←ConnectedRegions(G, Rmax)
+4: C ←∅; Covered ←∅
+5: for each R in construction order do
+6:
+Select up to Amax anchors using the conﬁgured strategy
+7:
+for each anchor in the normal-phase limit do
+8:
+if R ⊆Covered then
+9:
+break
+10:
+end if
+11:
+X ←Expand(G, R, a, Covered)
+12:
+C ←Repair(X)
+13:
+Append valid C; update Covered
+14:
+end for
+15: end for
+16: Deduplicate membership signatures
+17: for each uncovered node, in stable fallback order do
+18:
+Build and repair a capsule rooted at that node
+19:
+Append valid capsule; update Covered
+20: end for
+21: Deduplicate again and assert S
+i Vi = V
+22: Assign ﬁrst-containing canonical owners in sorted capsule order
+23: P ←E \ S
+i Ei; construct owner supergraph from G
+24: return (C, O, S, P)
+4.8 Routing Descriptions and Provenance
+Capsule summaries are deterministic routing text. They include capsule and anchor IDs, se-
+lected entity names, relation labels, and available source information. They are not generated
+by an LLM and do not replace retained facts as evidence. A route can use a description to
+locate a capsule, but an answer requires a rendered path with original directed facts.
+The primary native branch indexes exact entity membership and skips summary embed-
+dings.
+Semantic descriptions remain relevant to optional routing experiments and artifact
+15
+
+4. Connected Graph Capsule Construction
+compatibility. Fingerprints record the graph and membership used to build an artifact so that
+representations trained on a diﬀerent collection are not silently attached to new capsule IDs.
+4.9 Portal Preservation
+Figure 4.2 illustrates why portals are necessary. Capsule budgets can omit an edge even when
+both endpoints appear in the collection. An omitted edge is not discarded: its stable ID is
+added to P, and the relation index keeps it addressable. Full-fact execution can then follow a
+plan across capsule boundaries or through an omitted internal fact.
+Capsule C1
+Capsule C2
+a
+b
+c
+d
+e
+f
+g
+portal
+EC
+=
+S
+i Ei,
+P
+=
+E \ EC,
+EC ∪P
+=
+E.
+Figure 4.2. Illustrative capsule memberships and portal facts. Solid edges are retained in capsule
+content; dashed amber edges are omitted from all capsule edge sets and retained in the portal index.
+A portal can connect nodes with the same canonical owner.
+4.10 Construction Properties
+Proposition 4.1. For valid endpoints and positive budgets, every repaired capsule contains its
+anchor, has no dangling edge, respects node and edge capacities, and is weakly connected.
+Proof. Repair initializes from the anchor. Each new node is added through a retained edge
+to an existing node only when capacities permit. This produces an anchor-rooted spanning
+tree. Further retained edges have both endpoints already present and are inserted only if edge
+capacity remains. These operations preserve connectivity and the required capacities.
+Proposition 4.2. With coverage fallback enabled, every node is represented by at least one
+capsule, and every original fact remains addressable through capsule edge membership or the
+portal index.
+Proof. Each uncovered node is eligible to seed a fallback capsule, which can at minimum retain
+that node as its anchor. Thus the node union covers V . By deﬁnition, portals are exactly the
+original edge IDs not present in the capsule edge union. Their union with retained edge IDs is
+therefore E.
+16
+
+4. Connected Graph Capsule Construction
+These statements concern construction validity. They do not establish optimal capsule mem-
+bership, strong directed connectivity, equal relation coverage, a ﬁxed total capsule count, or
+complete bounded-query answers. In particular, the outside-region allowance does not con-
+strain pairwise capsule overlap.
+4.11 Computational Considerations
+Let n = |V |, m = |E|, and ms be the edge count in the simple projection. Sampled cen-
+trality costs O(min(k, n)(n + ms)) after adjacency preparation.
+Building owners, portals,
+and supergraph counts requires a graph pass plus capsule membership processing, giving
+O(m +
+P
+i(|Vi| + |Ei|)) apart from sorting capsule IDs.
+Region and capsule growth additionally rank incident neighbors, revisit overlapping nodes,
+and may construct many fallback capsules. The hub cap does not avoid inspecting and ranking
+the incident entries before truncation. The complete construction is therefore not claimed to
+be globally linear or constant-time per capsule. Its query beneﬁts must be measured separately
+from oﬄine build cost.
+17
+
+CHAPTER 5
+Relation Planning and Query Execution
+5.1 Learning a Directed Plan from Question Text
+The native fast branch uses a supervised classiﬁer to map question wording to a directed
+relation sequence. The artifact contains 49 plan classes, a ﬁtted TF-IDF vocabulary, inverse-
+document-frequency values, classiﬁer weights and biases, and a class-to-plan mapping. The
+mapping is owned by the artifact; the runtime checks that each step contains a valid relation
+string and an in/out direction.
+The training set contains 10,000 sampled training questions per hop, for 30,000 questions
+in total. Development checking uses 1,000 questions per hop, for 3,000 total. Sampling is
+proportional across the question types in the complete oﬃcial splits. Labels come from the
+training question-type annotations. These annotations are supervision for learning, not runtime
+features.
+5.2 Entity Masking and Text Features
+The classiﬁer case-folds a question and replaces its bracketed entity with the token entityseed.
+For example, “what movies did [person] direct” becomes wording that describes the relation
+request without preserving the particular person’s name. Unigrams, bigrams, and trigrams are
+extracted using a maximum vocabulary of 20,000 features.
+The masking serves two purposes. It focuses the classiﬁer on the relation semantics expressed
+by the question, and it prevents dependence on the identity of a speciﬁc movie or person. Entity
+linking uses the original question separately, so masking the classiﬁer input does not remove
+the starting node required for graph traversal.
+For the recognized vocabulary entries, feature values are formed from term counts and
+ﬁtted IDF values, then L2-normalized. The exported inference implementation uses NumPy
+and sparse feature indices rather than loading the training library. The training script checks
+exported probabilities against the ﬁtted classiﬁer on a development subset.
+5.3 Classiﬁer and Conﬁdence Gating
+Training uses an SGD classiﬁer with logistic loss, regularization parameter 10−5, up to 150
+iterations, tolerance 10−5, and random seed 42. The multiclass implementation is one-versus-
+18
+
+5. Relation Planning and Query Execution
+rest. For a feature vector x, each class c obtains
+zc = w⊤
+c x + bc,
+pc =
+σ(zc)
+P
+j σ(zj),
+σ(z) =
+1
+1 + e−z .
+(5.1)
+This is normalized sigmoid scoring, not a softmax classiﬁer. Runtime logits are clipped to a
+ﬁnite range before the sigmoid to avoid numerical overﬂow. Stable sorting resolves equal class
+scores.
+The highest-ranked plan is accepted when its reported score is at least τ = 0.55.
+The
+score is an operational acceptance signal; calibration against actual correctness has not been
+established.
+An unrecognized question with no vocabulary features produces no predicted
+plan. Low-conﬁdence or empty planned traversal can trigger bounded search. In symbolic-only
+answer mode, a fallback context is not relabelled as a conﬁdent planned answer: the answer
+can be an empty-set abstention.
+5.4 Exact Entity Routing
+The native graph branch looks up the bracketed entity using canonical names and exact entity
+membership. Relevant capsule IDs are obtained from the entity-to-capsule index. Up to twelve
+capsules are selected under the evaluated preset. No query embedding or capsule-summary
+embedding is required for this exact-entity route.
+This design is eﬃcient because the input already marks the seed entity. It is also sensitive to
+canonicalization. Case-insensitive names and ambiguous movie titles can merge facts associated
+with diﬀerent surface forms.
+The planner can predict the correct relation while the entity
+representation exposes a broader fact set than the benchmark answer annotation. The error
+analysis in section 7.9 therefore separates planning failures from endpoint-set mismatches.
+5.5 Indexed Directed Execution
+Before querying, the system groups neighboring facts by (node ID, relation, direction). Execu-
+tion can then look up only the transitions required by the plan. Starting from a seed z, deﬁne
+the frontier F0 = {z}. For a plan step (rj, dj),
+Fj =
+[
+u∈Fj−1
+Neighbors(u, rj, dj).
+(5.2)
+The actual implementation additionally retains witness edges, enforces path and endpoint
+budgets, and optionally checks an allowed-edge set. It does not materialize every possible walk
+through the graph.
+Intermediate endpoints are deduplicated. The executor retains up to two witnesses for an
+endpoint during expansion when their last edges diﬀer, then selects one witness for each ﬁnal
+19
+
+5. Relation Planning and Query Execution
+endpoint. It forbids reuse of the same fact ID within a path, while allowing an entity to be
+revisited. This distinction matters when one person can validly occupy more than one role,
+such as director and writer.
+Algorithm 2 Execute an accepted directed plan
+Require: Seeds Zq, plan π, relation index, optional allowed edges
+Ensure: Bounded endpoint witnesses
+1: Initialize output paths to the empty list
+2: for each distinct seed z do
+3:
+Frontier ←seed with empty witness
+4:
+for each (r, d) in π do
+5:
+Next frontier ←∅
+6:
+for each endpoint witness in Frontier do
+7:
+for each indexed neighbor for (end, r, d) do
+8:
+Reject edges outside allowed scope or already used by this witness
+9:
+Respect the distinct-endpoint budget
+10:
+Retain up to two witnesses per new endpoint with distinct ﬁnal edges
+11:
+end for
+12:
+end for
+13:
+Frontier ←Next frontier
+14:
+end for
+15:
+Select one ﬁnal witness per endpoint and append paths
+16: end for
+17: Select ﬁnal paths with seed coverage under the conﬁgured limit
+18: return selected paths
+5.6 Full-Fact and Capsule-Only Scopes
+The primary planned scope has access to all indexed KB facts, including portal facts and facts
+represented in capsules that were not selected for the current route. This is why it is described
+as learned planning with retained-fact access. Its accuracy cannot be attributed exclusively to
+traversal inside twelve selected capsules.
+The capsule-only ablation changes the allowed-edge set to the union of edge IDs in the
+selected capsules. Every execution step rejects an edge outside that set. The same questions,
+planner, and path limits are used. This creates a direct test of whether the selected capsules
+retain suﬃcient fact chains for complete answer sets.
+The authoritative graph and its relation index remain present in both conditions.
+The
+restriction is enforced during traversal. Consequently, the ablation is a retrieval-scope test, not
+a memory-consumption comparison or an experiment in reconstructing facts that have been
+deleted from storage.
+20
+
+5. Relation Planning and Query Execution
+5.7 Fallback Search and Witness Rendering
+When no accepted plan returns paths, bounded graph search can use exact seeds or a merged
+capsule graph. Candidate paths are ranked and reduced with seed coverage. The native exact-
+seed fallback can walk the local indexed graph directly, avoiding repeated copying of capsule
+memberships. This route is distinguished in instrumentation from learned directed execution.
+The context builder renders selected paths using original entity names, relation labels, and
+edge directions. It limits the character budget to 12,000 in the reported experiments. Duplicate
+facts can be shared across rendered paths, but only retained paths contribute answer endpoints.
+The symbolic branch then returns a sorted JSON answer list using equation (3.1).
+Question text
++ original entity seed
+Mask entity;
+predict directed plan
+Plan score
+≥0.55?
+Execute directed plan
+with witnesses
+Bounded graph search
+or symbolic abstention
+yes
+no
+Render witness paths
+within context limit
+Serialize supported
+endpoint answer set
+Scope control
+All indexed facts, or
+selected-capsule edges only.
+Gold labels do not enter
+the query pipeline.
+Figure 5.1. Conﬁdence-gated native query execution. An accepted plan is executed over the conﬁg-
+ured fact scope; fallback retrieval is recorded separately. Symbolic answers require rendered planned
+witnesses.
+5.8 Optional Generated Answers
+The generator branch receives the rendered context and an explicit complete-answer-set request.
+Both baseline and optimized contexts use the same answer prompt version and local Qwen
+21
+
+5. Relation Planning and Query Execution
+model in the paired diagnostic. The response is parsed as a list of distinct answers and evaluated
+using the same set metrics.
+Generation can still fail when evidence is complete. It may return a subset of a large list,
+select the wrong entity type, or reformulate a name in a way that diﬀers from the normalization
+contract. Such failures should not be counted as retrieval failures merely because the ﬁnal
+answer is wrong. Conversely, ﬂuent output does not rescue missing graph support.
+5.9 Optional Structural Reconstruction
+The R-GCN experiment uses two relation-aware message-passing layers and 64-dimensional
+embeddings. A general layer has the form
+h(l+1)
+v
+= ρ
+
+W (l)
+0 h(l)
+v +
+X
+r∈R
+X
+u∈Nr(v)
+1
+cv,r
+W (l)
+r h(l)
+u
+
+,
+(5.3)
+with relation-dependent transformations and a self contribution [11]. The DistMult decoder
+scores a triple using
+f(u, r, v) =
+d
+X
+j=1
+hu,j er,j hv,j.
+(5.4)
+Because this expression is symmetric in u and v, it is a reconstruction model with a known
+directional limitation [12].
+The reconstruction experiment is optional and separate from the primary native planner.
+The symbolic answer scores and millisecond native timings do not involve an R-GCN forward
+pass or a learned text-to-R-GCN projection. A structural model trained on links may organize
+topology without aligning directly to language; demonstrating QA beneﬁt requires a controlled
+additional experiment.
+5.10 Execution Cost and Limits
+For a ﬁxed accepted plan, execution inspects indexed transitions for the requested relation and
+direction at each frontier. Endpoint deduplication avoids storing every combinatorial witness,
+and the maximum of 512 distinct candidate endpoints per step bounds frontier growth. Up to
+100 ﬁnal paths are selected, and rendering can reduce that set further.
+These bounds control work, but a highly branching relation can still be expensive to inspect.
+A valid large answer set can exceed the path or context budget. The reported accuracy reﬂects
+the observed sample and conﬁgured limits, rather than a proof that every MetaQA question is
+answered completely under every budget.
+22
+
+CHAPTER 6
+Implementation and Experimental Protocol
+6.1 Implementation Structure
+The implementation separates dataset adaptation, graph construction, capsule construction,
+retrieval, model artifacts, answer generation, and evaluation. Shared graph objects carry stable
+IDs, node properties, relation labels, and source metadata. Native MetaQA facts are loaded
+directly as graph facts; the primary branch does not extract a graph from generated text.
+The capsule pipeline contains dedicated modules for centrality, regions, anchors, hubs, ex-
+pansion, repair, and the supergraph. Query execution uses a local adjacency representation
+and precomputed directed relation lookups. The planner artifact is exported as compressed
+NumPy arrays plus JSON metadata, so inference requires no training-library initialization.
+The baseline indexes a textual representation of every fact in a persistent normalized vector
+matrix. The recorded matrix contains 134,741 vectors of dimension 768. Loading an existing
+index is diﬀerent from computing those embeddings from scratch; the oﬄine index reports
+distinguish cached vectors from newly embedded vectors. Query-time evaluation includes an
+uncached question embedding for the baseline.
+6.2 MetaQA Data and Graph Audit
+The local MetaQA release is distributed across several archive directories. The adapter resolves
+the appropriate KB and oﬃcial question splits, preserving question IDs and matching question-
+type annotations by line position. The study uses only the vanilla text question ﬁles. Multiple
+answer entities are parsed from the pipe-separated answer ﬁeld.
+Table 6.1. Local oﬃcial vanilla question-split sizes. Evaluations use subsets of these splits.
+Hop level
+Train
+Development
+Test
+1-hop
+96,106
+9,992
+9,947
+2-hop
+118,980
+14,872
+14,872
+3-hop
+114,196
+14,274
+14,274
+The indexed graph contains 40,124 canonical nodes and 134,741 fact edges across nine rela-
+tion types. These are local implementation counts after its native parsing and canonicalization.
+They should not be treated as a new statement about every possible MetaQA preprocessing
+23
+
+6. Implementation and Experimental Protocol
+variant.
+Table 6.2. Relation vocabulary in the local native graph.
+Relation
+Stored movie-to-attribute meaning
+DIRECTED_BY
+Director of a movie
+STARRED_ACTORS
+Actor appearing in a movie
+WRITTEN_BY
+Writer associated with a movie
+HAS_GENRE
+Genre
+IN_LANGUAGE
+Language
+RELEASE_YEAR
+Release year
+HAS_TAGS
+Descriptive tag
+HAS_IMDB_RATING
+Rating attribute
+HAS_IMDB_VOTES
+Vote-count attribute
+6.3 Training and Evaluation Separation
+The planner uses 30,000 training questions and 3,000 development questions. It is then eval-
+uated through the QA pipeline on sampled oﬃcial test questions. Question-type labels can
+be used by the adapter to stratify the evaluator’s sample; they are not supplied as features to
+runtime planning or traversal. Gold answer sets are used only for scoring.
+Capsule construction is unsupervised with respect to QA: it receives the native KB and
+conﬁguration, with no questions or answers. The KB is shared across the oﬃcial question
+splits, as is conventional for answering questions about a known graph. This is a transductive
+graph setting rather than a test of unseen graph entities.
+The structural reconstruction experiment uses a separate fact split. It deduplicates triples
+before assigning them to training or validation, excludes validation facts from message passing,
+and ﬁlters known true tails when sampling negatives. This fact-split protocol measures link
+reconstruction; it is distinct from the oﬃcial question splits.
+24
+
+6. Implementation and Experimental Protocol
+Native MetaQA KB
+no QA labels
+Oﬄine capsules
+and fact indexes
+Oﬃcial train subset
+30,000 questions
+Learned 49-class
+relation planner
+labels
+Development data
+checks and ablations
+validation
+Frozen query system
+question text + seed
+Oﬃcial test subset
+input questions
+Answer sets
+and witnesses
+Evaluator
+gold answer sets
+Figure 6.1. Information boundaries in the experimental protocol. Construction uses KB structure,
+the planner learns from training annotations, development data supports checks and ablations, and
+test answers are conﬁned to scoring.
+6.4 Experimental Families
+Table 6.3. MetaQA experiments and their interpretation.
+Experiment
+Question or fact
+sample
+Purpose
+Native symbolic
+QA
+500 stratiﬁed test
+questions per hop
+Complete-set accuracy of planning and
+retained-fact execution
+Capsule-only
+ablation
+Same 500 test
+questions per hop
+Dependence on facts outside selected capsules
+Matched retrieval
+200 identical test
+questions per hop for
+2 and 3 hops
+Complete-system retrieval latency comparison
+Anchor ablation
+200 matched
+development
+questions per hop
+Degree versus betweenness-and-coverage
+construction
+Paired LLM
+generation
+Same 20 three-hop
+test questions
+Answer quality with the same model and set
+contract
+Structural
+reconstruction
+1,000 validation facts
+for ranking
+Sampled ﬁltered-tail ranking of optional R-GCN
+25
+
+6. Implementation and Experimental Protocol
+The symbolic and generation evaluations have diﬀerent answer producers. The symbolic branch
+returns rendered endpoints without an LLM call. The paired generation experiment forces
+both systems to use the same local model over their respective saved contexts. Their scores
+are therefore reported in separate tables.
+6.5 Answer-Set Metrics
+The evaluator parses an answer list, normalizes entity strings, removes duplicates, and compares
+complete sets. For a question q with intersection size Iq = |Aq ∩bAq|, precision and recall are
+Pq =
+Iq
+max(| bAq|, 1),
+Rq =
+Iq
+max(|Aq|, 1),
+(6.1)
+so an empty denominator contributes zero. The answer-set F1 is
+F1q = 2PqRq
+Pq + Rq
+,
+EMq = ⊮[Aq = bAq].
+(6.2)
+F1 is zero when precision and recall are both zero; equality of two empty sets still gives EM of
+one. The reported vanilla questions have nonempty gold sets. The headline scores are macro
+averages over questions, not a micro average over all answer entities. EM requires both no
+missing gold answers and no additional predicted entities.
+Context-hit metrics are diﬀerent. A context containing at least one answer can still omit
+most of a multi-answer set. Supporting-path recall concerns evidence, and reciprocal rank con-
+cerns ordering. Neither is substituted for complete-set QA. This separation avoids interpreting
+a retrieved answer string or a ranked endpoint as a fully correct answer.
+6.6 Latency Protocol
+Native symbolic timing is measured on CPU and includes query processing, relation prediction,
+routing, traversal, context construction, and answer serialization. It excludes oﬄine indexing
+and calls neither a query embedding model nor a language model. The 500-question native run
+overlapped background preparation work, so its latency includes possible hardware contention.
+The matched retrieval experiment excludes indexing and generation, includes uncached
+question-embedding inference in the baseline, and records a generic embedding warmup sep-
+arately. Both systems use the same 200 question IDs and the same 12,000-character context
+ceiling. Mean, median, and p95 are derived from per-question wall times and are reported with
+their units. For sorted timings t0, . . . , tn−1, p95 is the observation at index round(0.95(n −1)).
+For mean latency LB and LO, the ratio is LB/LO. It is a retrieval-system ratio, not an
+end-to-end LLM speedup. The systems diﬀer in supervision and query embeddings, so the
+ratio does not isolate a capsule construction eﬀect.
+26
+
+6. Implementation and Experimental Protocol
+6.7 Generation Settings
+The ﬁnal paired diagnostic uses qwen3:4b-instruct,
+temperature zero,
+a 512-token
+output budget, and an 8192-token context window.
+Both systems use prompt version
+cardinality_json_v2 with answer_cardinality=set.
+The same twenty sample IDs and
+completion counts are veriﬁed.
+The diagnostic replays saved retrieval contexts. Its timing measures generation only, exclud-
+ing retrieval. The optimized generation-only mean is retained as a descriptive local measure-
+ment, while no controlled latency ratio is computed against the baseline because the baseline’s
+ﬁrst request includes a cold model load. Conﬁguration and prompt choices were inspected dur-
+ing diagnostics, so these twenty questions are an exploratory sample rather than an untouched
+ﬁnal model-selection evaluation.
+6.8 Conﬁguration and Platform
+The saved evidence was produced on a local Windows system using Python 3.12 and an NVIDIA
+RTX 4050 Laptop GPU with 6 GB memory. The native symbolic queries run on CPU. The
+records do not fully specify the CPU model, thread scheduling, or background load, limiting
+the portability of absolute timing values.
+The evaluated capsule preset uses a 1,000-node region limit, 250 nodes and 900 edges per
+capsule, two oﬄine expansion hops, ﬁve anchors per region, a normal-phase limit of ﬁve capsules
+per region, and complete node coverage. Query execution allows up to three relations, twelve
+selected capsules, 512 candidate endpoints, and 100 ﬁnal paths. Table A.1 summarizes the
+experimental settings.
+6.9 Validity Considerations
+The oﬃcial split prevents direct training on the reported test questions, but template similarity
+across splits can make the relation classiﬁer’s task relatively narrow. The explicit bracketed
+entity further simpliﬁes linking. The sample sizes, native-KB scope, and complete-fact access
+must therefore accompany the answer scores.
+The strongest internal controls are matched question IDs, unchanged planner and budgets
+in the scope ablation, a common generator contract, and raw-record cross-checks. Remaining
+limitations include hardware contention, small generated-answer sample size, imperfect entity
+canonicalization, and the absence of a controlled R-GCN QA ablation. These constraints guide
+the interpretation in the next chapter.
+27
+
+CHAPTER 7
+MetaQA Results and Discussion
+7.1 Overview of the Evidence
+This chapter reports only MetaQA measurements from the corrected schema-6 evidence snap-
+shot. The main results concern sampled oﬃcial test questions answered by the learned planner
+and symbolic executor.
+A separate matched experiment measures retrieval latency, and a
+smaller paired diagnostic measures LLM-generated answers. Development anchor ablations
+and structural reconstruction are reported as separate component studies.
+The numbers are local evaluator results backed by saved per-question records [3]. They are
+not full oﬃcial test-set scores. The discussion distinguishes observed answer quality, retrieval
+cost, and component attribution rather than treating every positive metric as evidence for the
+same claim.
+7.2 Constructed Graph and Capsule Collection
+Table 7.1. Recorded MetaQA graph and construction statistics.
+Quantity
+Value
+Canonical graph nodes
+40,124
+Original fact edges
+134,741
+Relation types
+9
+Connected construction regions
+4,255
+Capsules after deduplication and fallback
+8,102
+Coverage-fallback capsules
+3,017
+Hubs at incident-edge threshold 17
+2,145
+Node coverage
+100%
+Distinct facts represented inside capsules
+111,705
+Portal facts
+23,036
+Fact coverage inside capsules
+82.90%
+Fact coverage including portals
+100%
+28
+
+7. MetaQA Results and Discussion
+Table 7.1 shows complete node representation but incomplete edge representation inside cap-
+sules alone. The 111,705 represented fact IDs are obtained from 134,741 total facts minus
+23,036 portals. Because capsules overlap, summing individual capsule edge counts would not
+give this distinct-fact quantity.
+The recorded fallback count is 3,017 of 8,102 capsules, or approximately 37.2%. This demon-
+strates why the fallback phase must be treated as part of the construction rather than an excep-
+tional implementation detail. Coverage is achieved by adding retrieval units, not by assuming
+the normal anchor phase already represents every node.
+The saved three-hop native run records a 42.05-second capsule build. Background load and
+reuse diﬀer across runs, so this value is a descriptive build measurement. It is not used as a
+controlled degree-versus-betweenness construction-cost comparison.
+7.3 Native Symbolic Answer Quality
+Table 7.2. Native planned QA on 500 stratiﬁed test questions per hop. F1 is macro answer-set F1;
+timing excludes indexing and includes possible background contention.
+Hop
+Correct / 500
+Set EM (%)
+Set F1 (%)
+Mean (ms)
+P95 (ms)
+1
+467
+93.4
+97.76
+4.74
+9.45
+2
+486
+97.2
+99.35
+5.36
+9.47
+3
+485
+97.0
+99.79
+5.55
+10.45
+The primary branch exceeds 90% set EM at every tested hop level. The recorded planner
+development accuracy is 100% on its 3,000-question development subset, and all 500 runtime
+questions in each native hop run used learned directed planning. The perfect development
+classiﬁcation score is consistent with MetaQA’s narrow relation templates; it does not imply
+perfect end-to-end QA or general language understanding.
+The gap between EM and F1 is informative. Exact match penalizes even one extra entity
+in an otherwise complete set. The high F1 scores indicate that many non-exact answers sub-
+stantially overlap the annotated set. Error categories derived from the records are examined
+in section 7.9.
+The overall equal-hop sample contains 1,438 exact answers out of 1,500 questions, or 95.87%
+pooled EM. This is a descriptive aggregate over an equally sized sample from each hop. It is
+not a population-weighted full-test estimate because the oﬃcial test splits have diﬀerent sizes.
+29
+
+7. MetaQA Results and Discussion
+7.4 Dependence on Selected-Capsule Coverage
+1-hop
+2-hop
+3-hop
+0
+20
+40
+60
+80
+100
+93.4
+97.2
+97
+75.2
+65.8
+14.2
+MetaQA test slice
+Answer-set exact match (%)
+Planner + retained facts
+Selected capsules only
+Figure 7.1. Answer-set exact match with retained-fact access and with traversal restricted to selected-
+capsule edges. Each bar uses 500 identical test questions per hop and the same learned planner.
+Table 7.3. Capsule-only scope ablation on the same native test samples.
+Set EM (%)
+Set F1 (%)
+Hop
+Retained facts
+Capsule only
+Retained facts
+Capsule only
+1
+93.4
+75.2
+97.76
+83.14
+2
+97.2
+65.8
+99.35
+81.75
+3
+97.0
+14.2
+99.79
+26.69
+The three-hop scope restriction lowers set EM by 82.8 percentage points. This is the clearest
+attribution result in the thesis. The high primary answer scores require access to indexed facts
+outside the selected capsule edge sets; they cannot be credited to capsule construction alone.
+Several mechanisms explain the gap. Oﬄine capsules grow only two hops from an anchor,
+while a query can require three directed steps from its seed. Relation-balanced selection pre-
+serves a useful variety of facts but is not optimized for each question’s exact relation plan. Full
+node coverage ensures a node exists somewhere in the collection, while a query selects only
+twelve capsules. Finally, portals retain edges that no capsule contains. All these conditions
+can leave an otherwise correct plan without a complete chain in capsule-only scope.
+The ablation changes selected-edge access, so the diﬀerence includes both portal facts and
+facts represented in unselected capsules. It does not isolate portal edges alone. A dedicated
+portal-only-versus-unselected-capsule ablation would be needed to separate those contributions.
+30
+
+7. MetaQA Results and Discussion
+7.5 Matched Retrieval Latency
+Table 7.4. Retrieval-only latency on 200 matched MetaQA test questions per hop. Baseline includes
+uncached question embedding; generation and oﬄine indexing are excluded.
+Mean (ms)
+P95 (ms)
+Mean ratio
+Hop
+Baseline
+Optimized
+Baseline
+Optimized
+Baseline / optimized
+2
+184.86
+5.80
+235.41
+10.55
+31.9×
+3
+177.64
+5.17
+219.29
+9.40
+34.4×
+2-hop
+3-hop
+0
+50
+100
+150
+200
+184.86
+177.64
+5.8
+5.17
+Matched MetaQA test slice
+Mean retrieval latency (ms)
+Dense-plus-graph baseline
+Optimized native system
+Figure 7.2. Mean retrieval latency in the matched 200-question experiments. The comparison is
+between complete repository systems with diﬀerent planning and embedding paths.
+The optimized system is faster by mean and p95 in both matched hop conditions. The baseline
+embeds each uncached question and performs dense source ranking plus graph expansion. The
+optimized native branch uses an inexpensive classiﬁer and relation lookups without query
+embedding. These architectural diﬀerences account for much of the observed ratio.
+The speed result supports RQ2 for the measured local system conﬁguration. It does not
+establish an isolated capsule speedup or an end-to-end generation speedup. It also does not com-
+pare against the Microsoft GraphRAG implementation. Absolute millisecond measurements
+depend on the recorded machine, caches, warmup, and background workload.
+31
+
+7. MetaQA Results and Discussion
+7.6 Paired Generated Answers
+Table 7.5. Final complete-set generation diagnostic: twenty identical MetaQA three-hop questions,
+same local Qwen model and decoding settings.
+Evidence system
+Correct / 20
+Set EM (%)
+Set F1 (%)
+Dense-plus-graph baseline
+1
+5.0
+26.47
+Optimized retrieval
+15
+75.0
+94.55
+Baseline evidence
+Optimized evidence
+0
+20
+40
+60
+80
+100
+5
+75
+26.47
+94.55
+Same local generator; 20 paired three-hop questions
+Macro answer-set score (%)
+Exact match
+Set F1
+Figure 7.3. Generated answer-set EM and F1 from the ﬁnal twenty-question diagnostic. One correct
+question changes EM by ﬁve percentage points.
+The optimized evidence improves both set EM and F1 with the same generator. All gold an-
+swers are present in the optimized rendered contexts for this sample, yet ﬁve generated answers
+are not exact matches. Complete evidence is therefore not suﬃcient for perfect complete-set
+generation.
+The ﬁnal set-oriented answer contract restores completeness that can be lost under a generic
+single-answer interpretation. This contract is applied to both systems. The result is a small
+exploratory diagnostic, with no statistical signiﬁcance or general full-test claim.
+It is also
+separate from the 500-per-hop symbolic results because the answer producer and sample diﬀer.
+The optimized generation-only mean is 1.58 s, median 1.20 s, and p95 4.74 s. The baseline’s
+ﬁrst generation request includes a 47.83-second cold load. A ratio of the two means would
+confound retrieval quality, warmup, and generation conditions, so no such ratio is reported.
+32
+
+7. MetaQA Results and Discussion
+7.7 Degree versus Betweenness-and-Coverage Anchors
+Table 7.6. Development anchor ablation with selected-capsule-only execution; 200 matched questions
+per hop.
+Set EM (%)
+Set F1 (%)
+Hop
+Degree
+Betweenness
+Degree
+Betweenness
+1
+80.0
+79.0
+89.25
+86.70
+2
+68.5
+70.5
+82.93
+82.98
+3
+11.5
+12.0
+24.82
+23.86
+1-hop
+2-hop
+3-hop
+0
+20
+40
+60
+80
+100
+80
+68.5
+11.5
+79
+70.5
+12
+MetaQA development slice
+Capsule-only exact match (%)
+Degree
+Betweenness + coverage
+Figure 7.4. Capsule-only development set EM for degree and sampled betweenness with coverage.
+The latter has no consistent quality advantage across the reported metrics.
+Betweenness is one percentage point lower on one-hop EM, two points higher on two-hop EM,
+and half a point higher on three-hop EM. The F1 comparison is mixed, including a lower three-
+hop F1. These diﬀerences do not justify a universal superiority claim. All-fact planned answers
+are identical between the two construction strategies in the recorded development ablation.
+The strategy also inﬂuences expansion ranking through its centrality inputs. The experiment
+therefore evaluates the conﬁgured construction strategy rather than changing only a single
+anchor. Oﬄine timing records overlap diﬀerent background loads and are not used to establish
+a centrality-cost advantage.
+33
+
+7. MetaQA Results and Discussion
+7.8 Optional R-GCN Training Evidence
+1
+5
+10
+15
+20
+25
+30
+0.62
+0.64
+0.66
+0.68
+0.7
+Training epoch
+Reconstruction loss
+Training
+Validation
+Figure 7.5. Recorded training and validation loss over thirty epochs for the optional MetaQA R-
+GCN reconstruction model. These curves measure the reconstruction objective, not QA accuracy.
+Table 7.7. MetaQA structural reconstruction protocol and sampled ranking scores.
+Quantity
+Value
+Unique training facts
+120,211
+Unique validation facts
+13,356
+Duplicate train/validation overlap
+0
+Layers / embedding dimension
+2 / 64
+Epochs
+30
+Initial / ﬁnal training loss
+0.6972 / 0.6275
+Initial / best validation loss
+0.6922 / 0.6390
+Sampled ﬁltered-tail MRR
+0.2736
+Sampled Hits@1
+19.7%
+Sampled Hits@3
+27.9%
+Sampled Hits@10
+42.6%
+Ranking examples / mean candidates
+1,000 / 100
+Training uses AdamW with learning rate 0.002 and weight decay 0.0001, and selects the check-
+point by validation loss. Known true tails are ﬁltered from up to 99 unique negative candidates
+per validation example. Average tie rank is used. The MRR and Hits scores therefore concern
+sampled ﬁltered-tail ranking, not ranking against every entity in the KB.
+The loss decreases across the recorded epochs, but there is no controlled experiment demon-
+strating incremental QA beneﬁt from the structural artifact. The native fast branch does not
+34
+
+7. MetaQA Results and Discussion
+call this model. The result is evidence of a trained optional representation, not an explanation
+for the primary answer accuracy.
+7.9 Answer-Set Error Analysis
+The native per-question CSVs permit a direct descriptive analysis of non-exact answers. A
+precision below one with recall equal to one indicates extra predicted entities; recall below one
+with precision equal to one indicates missing entities. The categories in table 7.8 are computed
+from the stored precision and recall values, without running a new QA experiment.
+Table 7.8. Native symbolic errors classiﬁed by set precision and recall.
+Hop
+Non-exact
+Extra only
+Missing only
+Both
+1
+33
+33
+0
+0
+2
+14
+12
+2
+0
+3
+15
+12
+3
+0
+For the one-hop question about the language of Insomnia, the gold set contains Norwegian,
+while the rendered KB facts expose English and Norwegian at the canonical seed. The symbolic
+answer contains both and receives precision 0.5 and recall 1. This is consistent with ambiguity
+in canonical entity names or fact-to-annotation alignment; it is not evidence that the language
+relation was predicted incorrectly.
+For a two-hop question about screenwriters of ﬁlms directed by Paul Rodriguez, the anno-
+tated answer is Mark Twain, while rendered facts support Mark Twain and Paul Rodriguez.
+The extra endpoint makes the set non-exact even though the requested directed chain is present.
+Removing such endpoints solely because they are absent from a test answer would improperly
+use gold labels at runtime.
+For the three-hop question asking release years of ﬁlms whose actors also appear in Gun the
+Man Down, the annotated years are 1952 and 1954. A rendered fact additionally assigns 2006
+to Them!, leading to a three-item prediction. The resulting precision is 2/3, recall is one, and
+F1 is 0.8. These examples illustrate why high F1 can coexist with lower exact match.
+The ﬁve missing-only errors across two and three hops warrant separate diagnosis of canon-
+icalization, path deduplication, frontier limits, and rendering budgets. The stored aggregate
+categories alone do not identify which mechanism caused each omission.
+The thesis there-
+fore treats those mechanisms as hypotheses for targeted future analysis, not measured causal
+ﬁndings.
+35
+
+7. MetaQA Results and Discussion
+7.10 Answers to the Research Questions
+RQ1 is supported within the sampled native task: the combined system obtains 93.4–97.2%
+complete-set EM and 97.76–99.79% macro set F1. RQ2 is supported for the matched local
+retrieval conﬁguration: mean latency ratios are 31.9× and 34.4× for two and three hops. Both
+conclusions depend on the native-KB input, template-supervised planner, explicit entity seed,
+and retained-fact access.
+RQ3 shows strong dependence on facts outside selected capsules, particularly at three hops.
+RQ4 ﬁnds no consistent advantage for betweenness over degree. The paired generation diagnos-
+tic supports the usefulness of the optimized evidence for the chosen local model but is limited
+to twenty inspected questions.
+The evidence supports a high-performing combined MetaQA system. It also places clear
+limits on attribution: neither capsule construction alone nor the optional R-GCN is established
+as the cause of the high native answer scores.
+36
+
+CHAPTER 8
+Conclusion and Future Work
+8.1 Summary of the Work
+This thesis develops and evaluates a capsule-based graph retrieval system for MetaQA’s vanilla
+text questions and native movie knowledge base. The oﬄine builder creates weakly connected,
+bounded, overlapping capsules through sampled shortest-path betweenness, marginal neigh-
+borhood coverage, and relation-balanced expansion. Repair preserves valid membership and
+capacity limits. Fallback capsules provide full node representation, and portal IDs retain every
+original fact omitted from capsule content.
+At query time, a TF-IDF classiﬁer predicts an ordered directed relation plan from masked
+question text. Exact entity linking supplies the seed, and indexed relation traversal selects
+witness paths.
+The symbolic branch returns the endpoints of rendered planned witnesses,
+while an optional local generator uses an explicit complete-set contract. Construction, planning,
+execution, and generation are evaluated separately enough to identify important limitations.
+8.2 Main Findings
+On 500 stratiﬁed test questions per hop, the complete native branch achieves set EM of 93.4%,
+97.2%, and 97.0%, with macro set F1 of 97.76%, 99.35%, and 99.79%. A separate matched
+retrieval comparison obtains mean latencies of 5.80 and 5.17 ms for two and three hops, com-
+pared with 184.86 and 177.64 ms for the repository baseline. The optimized system’s supervised
+planning and skipped query embeddings are material parts of this comparison.
+The scope ablation provides the principal qualiﬁcation. Restricting the same planner to
+selected-capsule edges lowers three-hop EM to 14.2%. High primary accuracy therefore de-
+pends on retained-fact access beyond the selected capsules. Full fact availability is preserved
+rather than compressed away. The development anchor study does not show a consistent advan-
+tage for betweenness over degree, and the optional R-GCN training record does not establish
+incremental QA beneﬁt.
+The twenty-question generation diagnostic obtains 75% set EM with optimized evidence
+and 5% with baseline evidence using the same local model. This is encouraging evidence for
+improved context quality under the conﬁgured contract. Its small inspected sample, distinct
+answer producer, and cold-load timing conditions prevent stronger full-test or end-to-end speed
+claims.
+37
+
+8. Conclusion and Future Work
+8.3 Limitations
+The relation planner is trained using question-type labels and evaluated on a template-based
+task with explicit bracketed entities. Its excellent development classiﬁcation score does not
+establish robustness to arbitrary paraphrases or unmarked entities. The main question evalu-
+ations are sampled subsets rather than the entire oﬃcial test splits.
+Capsule construction is a heuristic with validity guarantees, not an optimal subgraph-
+selection algorithm. A selected set can omit later-hop facts even though the full collection
+covers every node. Query frontier, ﬁnal-path, and context budgets can aﬀect complete answer
+recovery. Canonical name ambiguity and diﬀerences between KB facts and annotated answer
+sets also cause non-exact outputs, as illustrated by the saved error examples.
+Timing is hardware-dependent and excludes oﬄine preparation. Some measurements overlap
+background work, while the generated-answer diagnostic includes model warmup diﬀerences.
+The available records support local descriptive claims and matched retrieval comparisons, but
+not universal absolute latency predictions.
+8.4 Future Work
+The most direct next step is to improve selected-capsule edge coverage for long relation plans.
+Plan-aware capsule selection could prioritize the capsules containing each required relation
+transition, rather than relying mainly on seed membership. A controlled evaluation should
+separately allow selected edges, portal edges, and edges in unselected capsules to locate the
+source of the large three-hop coverage gap.
+Entity handling also deserves targeted work. Preserving distinct movie identities behind
+identical canonical titles could reduce extra endpoints without consulting gold answers. Large
+answer sets should be tested against path and context budgets, with adaptive rendering that
+preserves one witness per answer while minimizing repeated facts.
+Planner robustness should be measured on development paraphrases that diﬀer from the
+training templates, questions without bracket markers, and inputs requiring conjunction or
+exclusion. Conﬁdence calibration and explicit abstention can then be evaluated under those
+conditions before extending the planner’s expressiveness. Any ﬁnal accuracy claim should use
+a frozen conﬁguration on a larger untouched test evaluation.
+The optional structural model requires a controlled QA ablation before it can be credited as a
+retrieval improvement. A useful study would hold seeds, plan predictions, budgets, and answer
+production ﬁxed while changing only the structural reranking component. Direction-aware
+reconstruction objectives may also better suit asymmetric movie relations than the current
+symmetric decoder.
+Larger generation samples and controlled timing remain priorities for evaluation.
+38
+
+APPENDIX A
+Experimental Conﬁguration
+Table A.1 summarizes the settings used in the reported MetaQA experiments.
+Table A.1. MetaQA experimental conﬁguration.
+Parameter
+Setting
+Region capacity
+1,000 nodes
+Capsule capacities
+250 nodes; 900 edge IDs
+Oﬄine expansion / anchors
+2 hops; 5 anchors per region
+Normal-phase capsule limit
+5 per region; coverage fallback may exceed this
+Outside-region allowance
+⌊0.15 × 250⌋= 37 nodes
+Sampled betweenness
+16 sources; random seed 42
+Hub selection / expansion
+95th incident-degree percentile, minimum 3; 20 expansion
+entries
+Query selection / endpoint budget
+12 capsules; 512 candidate endpoints
+Plan length / ﬁnal path limit
+3 relations; 100 paths before context ﬁtting
+Rendered context ceiling
+12,000 characters
+Relation planner
+49 classes; TF-IDF 1–3 grams, up to 20,000 features
+Planner training / development
+30,000 / 3,000 questions
+Plan-conﬁdence threshold
+0.55
+Baseline retrieval
+64 vector candidates; 3 graph hops; 240 ranked edges
+Paired generator
+qwen3:4b-instruct; temperature 0
+Generation limits
+512 output tokens; 8,192 context tokens
+R-GCN architecture / training
+2 layers; 64 dimensions; 30 epochs
+R-GCN optimizer
+AdamW; learning rate 0.002; weight decay 0.0001
+39
+
+References
+[1] P. Lewis, E. Perez, A. Piktus, F. Petroni, V. Karpukhin, N. Goyal, H. Kuttler, M. Lewis,
+W.-t. Yih, T. Rocktaschel, S. Riedel, and D. Kiela, “Retrieval-augmented generation for
+knowledge-intensive NLP tasks,” in Advances in Neural Information Processing Systems,
+vol. 33, pp. 9459–9474, 2020. Available: https://arxiv.org/abs/2005.11401.
+[2] Y. Zhang, H. Dai, Z. Kozareva, A. J. Smola, and L. Song, “Variational reasoning for ques-
+tion answering with knowledge graph,” Proceedings of the AAAI Conference on Artiﬁcial
+Intelligence, vol. 32, no. 1, 2018. Available: https://ojs.aaai.org/index.php/AAAI/
+article/view/12057.
+[3] D. A. P, R. H. D, S. K, and T. S, “Corrected schema-6 MetaQA implementation and
+experimental records.” Unpublished project source code and saved experiment artifacts,
+2026. September 2026 evidence snapshot.
+[4] V. Karpukhin, B. Oguz, S. Min, P. Lewis, L. Wu, S. Edunov, D. Chen, and W.-t. Yih,
+“Dense passage retrieval for open-domain question answering,” in Proceedings of the 2020
+Conference on Empirical Methods in Natural Language Processing, pp. 6769–6781, 2020.
+Available: https://arxiv.org/abs/2004.04906.
+[5] Z. Nussbaum, J. X. Morris, B. Duderstadt, and A. Mulyar, “Nomic embed: Training
+a reproducible long context text embedder.” arXiv:2402.01613, 2024. Available: https:
+//arxiv.org/abs/2402.01613.
+[6] Y. Zhang et al., “MetaQA: Movie text audio qa.” Dataset repository and data-format
+documentation, 2018. Accessed 6 October 2026.
+[7] H. Sun, B. Dhingra, M. Zaheer, K. Mazaitis, R. Salakhutdinov, and W. W. Cohen, “Open
+domain question answering using early fusion of knowledge bases and text,” in Proceedings
+of the 2018 Conference on Empirical Methods in Natural Language Processing, pp. 4231–
+4242, 2018. Available: https://arxiv.org/abs/1809.00782.
+[8] H. Sun, T. Bedrax-Weiss, and W. W. Cohen, “PullNet: Open domain question answering
+with iterative retrieval on knowledge bases and text,” in Proceedings of the 2019 Conference
+on Empirical Methods in Natural Language Processing and the 9th International Joint
+Conference on Natural Language Processing, pp. 2380–2390, 2019. Available: https://
+arxiv.org/abs/1904.09537.
+[9] D. Edge et al., “From local to global: A graph RAG approach to query-focused summa-
+rization.” arXiv:2404.16130, 2024. Available: https://arxiv.org/abs/2404.16130.
+40
+
+References
+[10] U. Brandes, “A faster algorithm for betweenness centrality,” Journal of Mathematical
+Sociology, vol. 25, no. 2, pp. 163–177, 2001.
+[11] M. Schlichtkrull, T. N. Kipf, P. Bloem, R. van den Berg, I. Titov, and M. Welling,
+“Modeling relational data with graph convolutional networks,” in The Semantic Web:
+15th International Conference, ESWC 2018, pp. 593–607, 2018.
+Available:
+https:
+//arxiv.org/abs/1703.06103.
+[12] B. Yang, W.-t. Yih, X. He, J. Gao, and L. Deng, “Embedding entities and relations
+for learning and inference in knowledge bases,” in International Conference on Learning
+Representations, 2015. Available: https://arxiv.org/abs/1412.6575.
+[13] A. Yang et al., “Qwen3 technical report.” arXiv:2505.09388, 2025.
+Available: https:
+//arxiv.org/abs/2505.09388.
+41

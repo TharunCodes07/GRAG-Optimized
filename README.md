@@ -10,6 +10,10 @@ The optional fast MetaQA branch predicts a directed relation plan from question 
 
 See [Run.md](Run.md) for reproducible commands and [the correction report](docs/corrected_implementation_report.md) for measured results and remaining limitations. Earlier reports are historical: their substring metrics, sampling, graph construction, and cached-query timing are not directly comparable with schema 6.
 
+## MetaQA web interface
+
+The [Next.js + FastAPI studio](frontend/README.md) adds LLM chat with selectable Ollama, Groq and Gemini models, a force-directed evidence network, and light/dark themes. Live research shows both pipelines' generated answers side by side, with retrieval/generation timing and analytics; saved experiments have a separate view. See the linked guide for setup and measurement protocols.
+
 ## Quick verification
 
 ```powershell
@@ -41,3 +45,8 @@ Dependencies are in `requirements.txt`. Datasets stay under `data/datasets/`; ge
 ## Current limits
 
 The architecture supports MetaQA, MultiHop-RAG and 2Wiki through shared components. The native MetaQA symbolic benchmark exceeds 70% exact match; document QA has not met that target (20-question generated-answer diagnostics: 55% MultiHop-RAG and 30% 2Wiki). The 2Wiki run uses a small article corpus. Document speedups are not established across datasets. Betweenness did not consistently outperform degree-based anchors. See the correction report for complete protocols and comparisons.
+
+## Run the UI demo
+```
+powershell.exe -ExecutionPolicy Bypass -File "./Start-Studio.ps1" -StartOllama
+```

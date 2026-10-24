@@ -1,0 +1,82 @@
+\begin{thebibliography}{10}
+
+\bibitem{rag}
+P.~Lewis, E.~Perez, A.~Piktus, F.~Petroni, V.~Karpukhin, N.~Goyal, H.~Kuttler,
+  M.~Lewis, W.-t. Yih, T.~Rocktaschel, S.~Riedel, and D.~Kiela,
+  ``Retrieval-augmented generation for knowledge-intensive {NLP} tasks,'' in
+  {\em Advances in Neural Information Processing Systems}, vol.~33,
+  pp.~9459--9474, 2020.
+\newblock Available: \url{https://arxiv.org/abs/2005.11401}.
+
+\bibitem{metaqa}
+Y.~Zhang, H.~Dai, Z.~Kozareva, A.~J. Smola, and L.~Song, ``Variational
+  reasoning for question answering with knowledge graph,'' {\em Proceedings of
+  the AAAI Conference on Artificial Intelligence}, vol.~32, no.~1, 2018.
+\newblock Available:
+  \url{https://ojs.aaai.org/index.php/AAAI/article/view/12057}.
+
+\bibitem{project}
+D.~A. P, R.~H. D, S.~K, and T.~S, ``Corrected schema-6 {MetaQA} implementation
+  and experimental records.'' Unpublished project source code and saved
+  experiment artifacts, 2026.
+\newblock September 2026 evidence snapshot.
+
+\bibitem{dpr}
+V.~Karpukhin, B.~Oguz, S.~Min, P.~Lewis, L.~Wu, S.~Edunov, D.~Chen, and W.-t.
+  Yih, ``Dense passage retrieval for open-domain question answering,'' in {\em
+  Proceedings of the 2020 Conference on Empirical Methods in Natural Language
+  Processing}, pp.~6769--6781, 2020.
+\newblock Available: \url{https://arxiv.org/abs/2004.04906}.
+
+\bibitem{nomic}
+Z.~Nussbaum, J.~X. Morris, B.~Duderstadt, and A.~Mulyar, ``Nomic embed:
+  Training a reproducible long context text embedder.'' arXiv:2402.01613, 2024.
+\newblock Available: \url{https://arxiv.org/abs/2402.01613}.
+
+\bibitem{metaqarepo}
+Y.~Zhang {\em et~al.}, ``{MetaQA}: Movie text audio qa.'' Dataset repository
+  and data-format documentation, 2018.
+\newblock Accessed 6 October 2026.
+
+\bibitem{graftnet}
+H.~Sun, B.~Dhingra, M.~Zaheer, K.~Mazaitis, R.~Salakhutdinov, and W.~W. Cohen,
+  ``Open domain question answering using early fusion of knowledge bases and
+  text,'' in {\em Proceedings of the 2018 Conference on Empirical Methods in
+  Natural Language Processing}, pp.~4231--4242, 2018.
+\newblock Available: \url{https://arxiv.org/abs/1809.00782}.
+
+\bibitem{pullnet}
+H.~Sun, T.~Bedrax-Weiss, and W.~W. Cohen, ``{PullNet}: Open domain question
+  answering with iterative retrieval on knowledge bases and text,'' in {\em
+  Proceedings of the 2019 Conference on Empirical Methods in Natural Language
+  Processing and the 9th International Joint Conference on Natural Language
+  Processing}, pp.~2380--2390, 2019.
+\newblock Available: \url{https://arxiv.org/abs/1904.09537}.
+
+\bibitem{graphrag}
+D.~Edge {\em et~al.}, ``From local to global: A graph {RAG} approach to
+  query-focused summarization.'' arXiv:2404.16130, 2024.
+\newblock Available: \url{https://arxiv.org/abs/2404.16130}.
+
+\bibitem{brandes}
+U.~Brandes, ``A faster algorithm for betweenness centrality,'' {\em Journal of
+  Mathematical Sociology}, vol.~25, no.~2, pp.~163--177, 2001.
+
+\bibitem{rgcn}
+M.~Schlichtkrull, T.~N. Kipf, P.~Bloem, R.~van~den Berg, I.~Titov, and
+  M.~Welling, ``Modeling relational data with graph convolutional networks,''
+  in {\em The Semantic Web: 15th International Conference, ESWC 2018},
+  pp.~593--607, 2018.
+\newblock Available: \url{https://arxiv.org/abs/1703.06103}.
+
+\bibitem{distmult}
+B.~Yang, W.-t. Yih, X.~He, J.~Gao, and L.~Deng, ``Embedding entities and
+  relations for learning and inference in knowledge bases,'' in {\em
+  International Conference on Learning Representations}, 2015.
+\newblock Available: \url{https://arxiv.org/abs/1412.6575}.
+
+\bibitem{qwen}
+A.~Yang {\em et~al.}, ``{Qwen3} technical report.'' arXiv:2505.09388, 2025.
+\newblock Available: \url{https://arxiv.org/abs/2505.09388}.
+
+\end{thebibliography}

@@ -1,0 +1,7 @@
+\begin{tikzpicture}
+\begin{axis}[thesisaxis,ybar=5pt,bar width=24pt,ymin=0,ymax=110,ytick={0,20,40,60,80,100},xtick={1,2},xticklabels={Baseline evidence,Optimized evidence},xlabel={Same local generator; 20 paired three-hop questions},ylabel={Macro answer-set score (\%)},enlarge x limits=0.65,nodes near coords,nodes near coords style={font=\small,/pgf/number format/fixed,/pgf/number format/precision=2},legend style={at={(0.5,1.07)},anchor=south,legend columns=2}]
+\addplot[fill=teal,draw=teal] table[x=system,y=em]{data/generation.dat};
+\addplot[fill=ink!65,draw=ink] table[x=system,y=f1]{data/generation.dat};
+\legend{Exact match,Set F1}
+\end{axis}
+\end{tikzpicture}

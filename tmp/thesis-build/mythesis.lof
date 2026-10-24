@@ -1,0 +1,21 @@
+\babel@toc {english}{}\relax 
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {1.1}{\ignorespaces Multi-hop answer retrieval with directed relations}}{2}{figure.caption.10}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {3.1}{\ignorespaces System architecture}}{10}{figure.caption.12}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {4.1}{\ignorespaces Capsule construction stages}}{12}{figure.caption.14}%
+\contentsline {figure}{\numberline {4.2}{\ignorespaces Capsules and omitted portal facts}}{16}{figure.caption.15}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {5.1}{\ignorespaces Query-time planning and answer flow}}{21}{figure.caption.16}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {6.1}{\ignorespaces Separation of construction, learning, and evaluation}}{25}{figure.caption.19}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {7.1}{\ignorespaces Native exact match and capsule-only ablation}}{30}{figure.caption.23}%
+\contentsline {figure}{\numberline {7.2}{\ignorespaces Matched retrieval mean latency}}{31}{figure.caption.26}%
+\contentsline {figure}{\numberline {7.3}{\ignorespaces Paired generated-answer quality}}{32}{figure.caption.28}%
+\contentsline {figure}{\numberline {7.4}{\ignorespaces Development anchor-strategy ablation}}{33}{figure.caption.30}%
+\contentsline {figure}{\numberline {7.5}{\ignorespaces MetaQA structural training curves}}{34}{figure.caption.31}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }

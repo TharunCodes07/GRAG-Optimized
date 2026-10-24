@@ -1,0 +1,15 @@
+\begin{tikzpicture}
+\node[entity] (a) at (0,0) {$a$};\node[entity] (b) at (1.8,1) {$b$};
+\node[entity] (c) at (3.6,0) {$c$};\node[entity] (d) at (1.8,-1) {$d$};
+\node[entity] (e) at (6,1) {$e$};\node[entity] (f) at (7.8,0) {$f$};
+\node[entity] (g) at (6,-1) {$g$};
+\draw[fact] (a)--(b);\draw[fact] (b)--(c);\draw[fact] (a)--(d);
+\draw[fact] (e)--(f);\draw[fact] (f)--(g);
+\draw[portal] (c)--node[above=3mm,edge label]{portal}(e);
+\draw[portal,bend right=16] (d) to (c);
+\begin{scope}[on background layer]
+\node[container,fill=pale,fit=(a)(b)(c)(d),label={[font=\small,label distance=3mm]above:Capsule $C_1$}] {};
+\node[container,fill=softteal,fit=(e)(f)(g),label={[font=\small,label distance=3mm]above:Capsule $C_2$}] {};
+\end{scope}
+\node[annotation,text width=12cm] at (3.9,-2.7) {$E_{\mathcal C}=\bigcup_i E_i$,\qquad $P=E\setminus E_{\mathcal C}$,\qquad $E_{\mathcal C}\cup P=E$.};
+\end{tikzpicture}

@@ -1,0 +1,161 @@
+\pagenumbering{gobble}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\centering
+\vspace*{0.3cm}
+{\Large\bfseries\ThesisTitle\par}
+\vspace{0.9cm}
+{\large A Thesis\par}
+\vspace{0.25cm}
+Submitted in partial fulfilment of the requirements for the degree of\par
+\vspace{0.3cm}
+{\large\bfseries BACHELOR OF TECHNOLOGY\par}
+\vspace{0.15cm}
+in\par
+{\bfseries COMPUTER SCIENCE AND ENGINEERING\par}
+{\bfseries (ARTIFICIAL INTELLIGENCE)\par}
+\vspace{0.75cm}
+by\par
+\vspace{0.3cm}
+\begin{tabular}{ll}
+\textbf{\AuthorOne} & \RollOne\\
+\textbf{\AuthorTwo} & \RollTwo\\
+\textbf{\AuthorThree} & \RollThree\\
+\textbf{\AuthorFour} & \RollFour
+\end{tabular}
+\vfill
+\includegraphics[width=7.4cm]{univA.png}\par
+\vspace{0.55cm}
+{\small\Department\par}
+{\large\School\par}
+{\Large\bfseries\University\par}
+\Campus\par
+\vspace{0.5cm}
+\SubmissionDate
+\end{titlepage}
+\clearpage\thispagestyle{empty}
+\begin{center}
+{\small\Department\par}
+\School\par
+{\Large\bfseries\University\par}
+\Campus\par
+\vspace{0.8cm}
+\includegraphics[width=6.7cm]{univA.png}\par
+\vspace{0.9cm}
+{\Large\bfseries BONAFIDE CERTIFICATE}
+\end{center}
+\vspace{0.5cm}
+\noindent This is to certify that the thesis entitled ``\textbf{\ThesisTitle}'' submitted by \textbf{\AuthorOne} (\RollOne), \textbf{\AuthorTwo} (\RollTwo), \textbf{\AuthorThree} (\RollThree), and \textbf{\AuthorFour} (\RollFour) for the award of the degree of \textbf{Bachelor of Technology in Computer Science and Engineering (Artificial Intelligence)} is a bonafide record of the work carried out under guidance and supervision in the \Department, \School, \University, \Campus.
+\vspace{0.7cm}
+\noindent Submitted for the examination held on: \rule{5cm}{0.4pt}
+\vfill
+\begin{center}
+\GuideName\\[3pt]
+\GuideDesignation\\
+\small\Department\\
+\School, \University\\
+\Campus
+\end{center}
+\vspace{0.7cm}
+\noindent\begin{tabularx}{\textwidth}{Y Y}
+\rule{6cm}{0.4pt} & \rule{6cm}{0.4pt}\\
+\textbf{Internal Examiner} & \textbf{External Examiner}
+\end{tabularx}
+\clearpage\thispagestyle{empty}
+\begin{center}
+{\small\Department\par}
+\School\par
+{\Large\bfseries\University\par}
+\Campus\par
+\vspace{1.5cm}
+{\Large\bfseries DECLARATION}
+\end{center}
+\vspace{0.7cm}
+\noindent We, \textbf{\AuthorOne} (\RollOne), \textbf{\AuthorTwo} (\RollTwo), \textbf{\AuthorThree} (\RollThree), and \textbf{\AuthorFour} (\RollFour), declare that the thesis entitled ``\textbf{\ThesisTitle}'' is a record of the work carried out by us under the guidance of \textbf{\GuideName}, Assistant Professor, in the \Department, \School, \University, \Campus. To the best of our knowledge, this work has not formed the basis for the award of any degree, diploma, associateship, fellowship, or similar award to any candidate in any university. Sources of concepts, methods, software, and experimental evidence used in this thesis are acknowledged in the text and references.
+\vspace{0.8cm}
+\noindent Place: Coimbatore\hfill Date: \rule{4cm}{0.4pt}
+\vspace{0.9cm}
+\begin{center}\small
+\begin{tabularx}{\textwidth}{Y Y}
+\rule{6cm}{0.4pt} & \rule{6cm}{0.4pt}\\
+\AuthorOne & \AuthorTwo\\[0.5cm]
+\rule{6cm}{0.4pt} & \rule{6cm}{0.4pt}\\
+\AuthorThree & \AuthorFour
+\end{tabularx}
+\end{center}
+\vfill
+\begin{center}
+\textbf{COUNTERSIGNED}\\[0.6cm]
+\CounterSignatory\\[3pt]
+\CounterDesignation\\
+\School, \University\\
+\Campus
+\end{center}
+\clearpage\pagenumbering{roman}\pagestyle{plain}\hypersetup{pageanchor=true}
+\tableofcontents
+\clearpage
+\chapter*{Acknowledgements}
+\addcontentsline{toc}{chapter}{Acknowledgements}
+We thank our thesis advisor for academic guidance and constructive feedback during the development of this project. We are grateful to the faculty and staff of the \Department, \School, \University, for the learning environment and institutional support that made this work possible.
+
+We acknowledge the researchers who released MetaQA and the authors of the open-source libraries and models used in the implementation. Their publicly available resources enabled a reproducible study of graph retrieval, relation planning, and evidence-grounded question answering. We also thank our peers and families for their encouragement throughout the project.
+\vspace{0.8cm}
+\begin{flushright}
+\AuthorOne\\\AuthorTwo\\\AuthorThree\\\AuthorFour
+\end{flushright}
+\clearpage\phantomsection\addcontentsline{toc}{chapter}{List of Figures}\listoffigures
+\clearpage\phantomsection\addcontentsline{toc}{chapter}{List of Tables}\listoftables
+\clearpage\chapter*{Abbreviations}\addcontentsline{toc}{chapter}{Abbreviations}
+\begin{tabularx}{\textwidth}{lY}
+\toprule Abbreviation & Expansion\\\midrule
+API & Application Programming Interface\\
+BFS & Breadth-First Search\\
+CPU & Central Processing Unit\\
+EM & Exact Match\\
+GPU & Graphics Processing Unit\\
+JSON & JavaScript Object Notation\\
+KB & Knowledge Base\\
+KG & Knowledge Graph\\
+LLM & Large Language Model\\
+MetaQA & MoviE Text Audio Question Answering\\
+MRR & Mean Reciprocal Rank\\
+QA & Question Answering\\
+RAG & Retrieval-Augmented Generation\\
+R-GCN & Relational Graph Convolutional Network\\
+SGD & Stochastic Gradient Descent\\
+TF-IDF & Term Frequency--Inverse Document Frequency\\
+\bottomrule
+\end{tabularx}
+\clearpage\chapter*{List of Symbols}\addcontentsline{toc}{chapter}{List of Symbols}
+\begin{tabularx}{\textwidth}{lY}
+\toprule Symbol & Meaning\\\midrule
+$G=(V,E)$ & Directed relation-labelled graph with nodes $V$ and edge IDs $E$\\
+$G_s$ & Simple undirected projection used in construction\\
+$R_i$ & Connected construction region\\
+$C_i$ & Capsule with anchor $a_i$, nodes $V_i$, and edges $E_i$\\
+$B_i$ & Capsule nodes outside its construction region\\
+$\mathcal C$ & Collection of capsules\\
+$P$ & Portal edge IDs omitted from all capsule edge sets\\
+$S$ & Weighted capsule supergraph\\
+$O(v)$ & Canonical owner capsule of node $v$\\
+$d_e(v)$ & Number of distinct incident edge IDs\\
+$b(v)$ & Max-normalized sampled betweenness\\
+$N^+(v)$ & Closed neighborhood of $v$ in $G_s$\\
+$N_{\max},E_{\max}$ & Capsule node and edge capacities\\
+$R_{\max}$ & Region node capacity\\
+$\alpha$ & Outside-region allowance relative to node capacity\\
+$\pi$ & Ordered directed relation plan\\
+$A_q,\widehat A_q$ & Gold and predicted normalized answer sets for question $q$\\
+$\tau$ & Plan-confidence acceptance threshold\\
+\bottomrule
+\end{tabularx}
+\clearpage
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+Multi-hop question answering over a knowledge graph requires a system to identify an entity, follow the correct directed relations, and return a complete answer set. Unrestricted graph expansion can produce large contexts, while a small retrieved subgraph can omit the facts needed for a later reasoning step. This thesis studies a capsule-based retrieval system for the vanilla text questions and native knowledge base of MetaQA.
+
+The offline method constructs connected, bounded, overlapping graph capsules using sampled shortest-path betweenness, marginal neighborhood coverage, and relation-balanced expansion. Repair and fallback construction ensure node coverage, while a portal-edge index retains facts omitted from capsule contents. A lightweight classifier learns directed relation plans from training questions. At inference, it consumes question text with the bracketed entity masked; the linked entity initializes symbolic traversal. Answers are serialized from the endpoints of rendered witness paths. An optional language-model branch uses the same complete-answer-set contract.
+
+On 500 stratified official test questions per hop, the planner with retained facts achieves answer-set exact match of 93.4\%, 97.2\%, and 97.0\% for one, two, and three hops, respectively. Corresponding macro set F1 scores are 97.76\%, 99.35\%, and 99.79\%. In a separate matched retrieval experiment with 200 questions per hop, mean two-hop and three-hop latency is 5.80 and 5.17~ms, compared with 184.86 and 177.64~ms for the repository's dense-plus-graph baseline. A paired 20-question three-hop generation diagnostic obtains 75\% exact match with optimized evidence and 5\% with baseline evidence using the same local Qwen model.
+
+The capsule-only three-hop exact match is 14.2\%, demonstrating the importance of access to retained facts. Development ablations do not show a consistent advantage for betweenness over degree-based anchors. The evidence therefore supports the combined learned-planning and symbolic-execution system on sampled MetaQA questions; it does not isolate capsule construction or structural embeddings as the cause of its answer accuracy.

@@ -1,0 +1,83 @@
+\babel@toc {english}{}\relax 
+\contentsline {chapter}{Acknowledgements}{iv}{chapter*.2}%
+\contentsline {chapter}{List of Figures}{v}{section*.3}%
+\contentsline {chapter}{List of Tables}{vi}{section*.5}%
+\contentsline {chapter}{Abbreviations}{vii}{chapter*.7}%
+\contentsline {chapter}{List of Symbols}{viii}{chapter*.8}%
+\contentsline {chapter}{Abstract}{ix}{chapter*.9}%
+\contentsline {chapter}{\numberline {1}Introduction}{1}{chapter.1}%
+\contentsline {section}{\numberline {1.1}Background}{1}{section.1.1}%
+\contentsline {section}{\numberline {1.2}Motivation}{1}{section.1.2}%
+\contentsline {section}{\numberline {1.3}Problem Statement}{2}{section.1.3}%
+\contentsline {section}{\numberline {1.4}Objectives}{2}{section.1.4}%
+\contentsline {section}{\numberline {1.5}Research Questions}{3}{section.1.5}%
+\contentsline {section}{\numberline {1.6}Scope and Contributions}{3}{section.1.6}%
+\contentsline {chapter}{\numberline {2}Literature Review}{4}{chapter.2}%
+\contentsline {section}{\numberline {2.1}Retrieval-Augmented Question Answering}{4}{section.2.1}%
+\contentsline {section}{\numberline {2.2}MetaQA and Multi-Hop Knowledge-Graph Reasoning}{4}{section.2.2}%
+\contentsline {section}{\numberline {2.3}Question-Specific Graph Retrieval}{5}{section.2.3}%
+\contentsline {section}{\numberline {2.4}Graph Retrieval and Summarization}{5}{section.2.4}%
+\contentsline {section}{\numberline {2.5}Centrality and Coverage for Capsule Construction}{5}{section.2.5}%
+\contentsline {section}{\numberline {2.6}Relational Graph Representations}{6}{section.2.6}%
+\contentsline {section}{\numberline {2.7}Language Models and Answer Contracts}{6}{section.2.7}%
+\contentsline {section}{\numberline {2.8}Research Gap and Positioning}{7}{section.2.8}%
+\contentsline {chapter}{\numberline {3}Problem Formulation and System Design}{8}{chapter.3}%
+\contentsline {section}{\numberline {3.1}Task Definition}{8}{section.3.1}%
+\contentsline {section}{\numberline {3.2}Directed Relation Plans}{8}{section.3.2}%
+\contentsline {section}{\numberline {3.3}Capsule Representation}{9}{section.3.3}%
+\contentsline {section}{\numberline {3.4}Ownership, Portals, and Supergraph}{9}{section.3.4}%
+\contentsline {section}{\numberline {3.5}Offline and Online Architecture}{9}{section.3.5}%
+\contentsline {section}{\numberline {3.6}Baseline Architecture}{10}{section.3.6}%
+\contentsline {section}{\numberline {3.7}Design Requirements}{11}{section.3.7}%
+\contentsline {section}{\numberline {3.8}Trade-offs}{11}{section.3.8}%
+\contentsline {chapter}{\numberline {4}Connected Graph Capsule Construction}{12}{chapter.4}%
+\contentsline {section}{\numberline {4.1}Construction Overview}{12}{section.4.1}%
+\contentsline {section}{\numberline {4.2}Graph Projection and Hub Detection}{12}{section.4.2}%
+\contentsline {section}{\numberline {4.3}Sampled Shortest-Path Betweenness}{13}{section.4.3}%
+\contentsline {section}{\numberline {4.4}Bounded Connected Regions}{13}{section.4.4}%
+\contentsline {section}{\numberline {4.5}Anchor Selection}{14}{section.4.5}%
+\contentsline {section}{\numberline {4.6}Relation-Balanced Expansion}{14}{section.4.6}%
+\contentsline {section}{\numberline {4.7}Repair, Deduplication, and Node Coverage}{14}{section.4.7}%
+\contentsline {section}{\numberline {4.8}Routing Descriptions and Provenance}{15}{section.4.8}%
+\contentsline {section}{\numberline {4.9}Portal Preservation}{16}{section.4.9}%
+\contentsline {section}{\numberline {4.10}Construction Properties}{16}{section.4.10}%
+\contentsline {section}{\numberline {4.11}Computational Considerations}{17}{section.4.11}%
+\contentsline {chapter}{\numberline {5}Relation Planning and Query Execution}{18}{chapter.5}%
+\contentsline {section}{\numberline {5.1}Learning a Directed Plan from Question Text}{18}{section.5.1}%
+\contentsline {section}{\numberline {5.2}Entity Masking and Text Features}{18}{section.5.2}%
+\contentsline {section}{\numberline {5.3}Classifier and Confidence Gating}{18}{section.5.3}%
+\contentsline {section}{\numberline {5.4}Exact Entity Routing}{19}{section.5.4}%
+\contentsline {section}{\numberline {5.5}Indexed Directed Execution}{19}{section.5.5}%
+\contentsline {section}{\numberline {5.6}Full-Fact and Capsule-Only Scopes}{20}{section.5.6}%
+\contentsline {section}{\numberline {5.7}Fallback Search and Witness Rendering}{21}{section.5.7}%
+\contentsline {section}{\numberline {5.8}Optional Generated Answers}{21}{section.5.8}%
+\contentsline {section}{\numberline {5.9}Optional Structural Reconstruction}{22}{section.5.9}%
+\contentsline {section}{\numberline {5.10}Execution Cost and Limits}{22}{section.5.10}%
+\contentsline {chapter}{\numberline {6}Implementation and Experimental Protocol}{23}{chapter.6}%
+\contentsline {section}{\numberline {6.1}Implementation Structure}{23}{section.6.1}%
+\contentsline {section}{\numberline {6.2}MetaQA Data and Graph Audit}{23}{section.6.2}%
+\contentsline {section}{\numberline {6.3}Training and Evaluation Separation}{24}{section.6.3}%
+\contentsline {section}{\numberline {6.4}Experimental Families}{25}{section.6.4}%
+\contentsline {section}{\numberline {6.5}Answer-Set Metrics}{26}{section.6.5}%
+\contentsline {section}{\numberline {6.6}Latency Protocol}{26}{section.6.6}%
+\contentsline {section}{\numberline {6.7}Generation Settings}{27}{section.6.7}%
+\contentsline {section}{\numberline {6.8}Configuration and Platform}{27}{section.6.8}%
+\contentsline {section}{\numberline {6.9}Validity Considerations}{27}{section.6.9}%
+\contentsline {chapter}{\numberline {7}MetaQA Results and Discussion}{28}{chapter.7}%
+\contentsline {section}{\numberline {7.1}Overview of the Evidence}{28}{section.7.1}%
+\contentsline {section}{\numberline {7.2}Constructed Graph and Capsule Collection}{28}{section.7.2}%
+\contentsline {section}{\numberline {7.3}Native Symbolic Answer Quality}{29}{section.7.3}%
+\contentsline {section}{\numberline {7.4}Dependence on Selected-Capsule Coverage}{30}{section.7.4}%
+\contentsline {section}{\numberline {7.5}Matched Retrieval Latency}{31}{section.7.5}%
+\contentsline {section}{\numberline {7.6}Paired Generated Answers}{32}{section.7.6}%
+\contentsline {section}{\numberline {7.7}Degree versus Betweenness-and-Coverage Anchors}{33}{section.7.7}%
+\contentsline {section}{\numberline {7.8}Optional R-GCN Training Evidence}{34}{section.7.8}%
+\contentsline {section}{\numberline {7.9}Answer-Set Error Analysis}{35}{section.7.9}%
+\contentsline {section}{\numberline {7.10}Answers to the Research Questions}{36}{section.7.10}%
+\contentsline {chapter}{\numberline {8}Conclusion and Future Work}{37}{chapter.8}%
+\contentsline {section}{\numberline {8.1}Summary of the Work}{37}{section.8.1}%
+\contentsline {section}{\numberline {8.2}Main Findings}{37}{section.8.2}%
+\contentsline {section}{\numberline {8.3}Limitations}{38}{section.8.3}%
+\contentsline {section}{\numberline {8.4}Future Work}{38}{section.8.4}%
+\contentsline {chapter}{\numberline {A}Experimental Configuration}{39}{appendix.A}%
+\contentsline {chapter}{References}{40}{section*.35}%

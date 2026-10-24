@@ -1,0 +1,83 @@
+\section{Task Definition}
+Let $G=(V,E)$ be a directed, relation-labelled knowledge graph. Each edge has a stable identifier, head, tail, relation type, and provenance. An edge $e=(u,r,v)$ represents a fact whose direction is from $u$ to $v$. Parallel facts may have distinct IDs, so the implementation distinguishes edge identity from a simple adjacency relationship.
+
+For a question $q$, let $Z_q\subseteq V$ be the linked seed nodes and $A_q$ the gold normalized answer set. The system produces a predicted set $\widehat A_q$ and a collection of rendered witness paths $W_q$. A valid returned answer should be the endpoint of at least one path in $W_q$. The task is to recover the complete answer set rather than only one matching entity:
+\begin{equation}
+\widehat A_q = \{\operatorname{name}(\operatorname{end}(w)):w\in W_q\}.
+\label{eq:endpoints}
+\end{equation}
+The expression is applied after path selection and context truncation. If a witness does not fit within the rendered context, its endpoint is not automatically retained in the answer.
+
+\section{Directed Relation Plans}
+A plan is an ordered sequence
+\begin{equation}
+\pi=((r_1,d_1),\ldots,(r_\ell,d_\ell)),\qquad d_j\in\{\mathrm{in},\mathrm{out}\}.
+\end{equation}
+For $d_j=\mathrm{out}$, traversal follows an edge from its head to its tail. For $d_j=\mathrm{in}$, it follows the same stored fact from tail to head. The fact retains its original direction; the traversal direction states how the query uses it.
+
+For example, movies directed by a named person use the incoming direction of \code{DIRECTED_BY}, because the KB stores movie-to-director facts. Asking for actors in those movies adds an outgoing \code{STARRED_ACTORS} step. This distinction prevents the executor from treating all neighbors as semantically interchangeable.
+
+\section{Capsule Representation}
+Each capsule is represented as
+\begin{equation}
+C_i=(a_i,R_i,V_i,E_i,B_i,\eta_i,s_i),\qquad B_i=V_i\setminus R_i,
+\end{equation}
+where $a_i$ is the anchor, $R_i$ the construction region, $V_i$ and $E_i$ the retained membership, $B_i$ the outside-region nodes, $\eta_i$ the provenance metadata, and $s_i$ the routing description. Capsules can overlap. Their connectivity is weak connectivity in the undirected projection, not strong directed reachability.
+
+For configured capacities $N_{\max}$ and $E_{\max}$, each capsule satisfies
+\begin{equation}
+|V_i|\leq N_{\max},\quad |E_i|\leq E_{\max},\quad a_i\in V_i.
+\end{equation}
+The outside-region allowance is $|B_i|\leq\lfloor\alpha N_{\max}\rfloor$. It is a fraction of maximum capacity, not a fraction of the actual capsule size or a limit on pairwise capsule overlap.
+
+\section{Ownership, Portals, and Supergraph}
+Let $E_{\mathcal C}=\bigcup_i E_i$ be the distinct edge IDs represented by at least one capsule. Define the portal index as
+\begin{equation}
+P=E\setminus E_{\mathcal C}.
+\label{eq:portal}
+\end{equation}
+Thus $E_{\mathcal C}\cup P=E$: every original fact remains addressable. Portals may connect two different capsule owners or two nodes with the same owner. They are defined by omitted edge membership, not merely by crossing a region boundary.
+
+When capsules are processed in sorted capsule-ID order, the first capsule containing a node becomes its canonical owner $O(v)$. The capsule supergraph $S$ is an undirected weighted graph. For each original fact with $O(u)\ne O(v)$, the corresponding owner-to-owner weight is incremented. This gives a coarse structural connection between owners while the authoritative fact keeps its original direction and relation.
+
+\section{Offline and Online Architecture}
+\Cref{fig:architecture} separates preparation from query execution. Offline preparation parses the native KB, builds the graph and capsule collection, and creates entity, relation, membership, and portal indexes. The relation planner is trained separately using training question-type labels and checked on development questions. Capsule construction receives no questions, answer sets, or supporting labels.
+
+\begin{figure}[H]
+\centering\input{figures/architecture}
+\caption[System architecture]{Offline construction and online MetaQA execution. The relation planner is trained separately from capsule construction. The optional LLM branch consumes rendered evidence; the symbolic branch serializes witness endpoints directly.}
+\label{fig:architecture}
+\end{figure}
+
+Online processing links the bracketed entity, routes relevant capsules, predicts a directed plan, and traverses indexed relations. The primary native branch uses exact-entity routing and skips query embeddings. The selected capsules remain a routing and fallback structure; accepted plans can use the authoritative fact indexes, including portal facts. Consequently, the primary branch is not restricted to a merged twelve-capsule subgraph.
+
+\section{Baseline Architecture}
+The repository baseline stores a vector for every MetaQA fact. At query time, it embeds the question, ranks source facts, identifies entity seeds, expands a bounded graph neighborhood, ranks graph evidence, and renders the context. It can then send that context to the shared local generator.
+
+The baseline and optimized system are compared using the same question IDs, full KB, and context-character ceiling. They differ in more than capsule construction: the optimized system has supervised relation planning and skips native query embeddings. The matched latency experiment therefore measures the cost of the complete local systems rather than a controlled single-component capsule replacement.
+
+\section{Design Requirements}
+\begin{table}[H]
+\centering\small
+\caption{Requirements and their implementation-level checks.}
+\label{tab:requirements}
+\begin{tabularx}{\textwidth}{L{3.5cm}Y}
+\toprule Requirement & Check or contract\\\midrule
+Correct fact direction & Store head, relation, and tail; execute explicit in/out steps\\
+Bounded capsules & Check node and edge capacities during growth and repair\\
+Connected membership & Preserve an anchor-rooted retained spanning tree\\
+Node coverage & Add fallback capsules until every graph node is represented\\
+Fact retention & Index $E\setminus\bigcup_i E_i$ as portals\\
+Answer consistency & Serialize endpoints only from rendered witness paths\\
+Runtime label separation & Supply question text and entity links, not gold type or answers\\
+Reproducible evidence & Save configurations, sample IDs, metrics, and fingerprints\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Trade-offs}
+Keeping portals preserves the authoritative graph and avoids losing facts during offline budgeting. It also means that capsules are not a lossless replacement for the full KB's storage. The intended reduction is in query work and evidence volume, not elimination of all original facts.
+
+Explicit relation planning is inexpensive for short, template-based questions. However, its label space limits what it can express. A conjunction, comparison, or negation outside the observed templates may require richer planning. Confidence gating and fallback search reduce brittle execution, but they do not make the classifier universally general.
+
+Finally, a bounded answer context can still omit endpoints from a large answer set. The executor's witness deduplication limits combinatorial growth, while the rendering contract avoids returning unsupported answers. The resulting system favors traceable answers under explicit budgets; full fact availability alone does not remove the need to study answer completeness.

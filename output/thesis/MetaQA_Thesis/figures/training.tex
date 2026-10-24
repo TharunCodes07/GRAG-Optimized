@@ -1,0 +1,7 @@
+\begin{tikzpicture}
+\begin{axis}[thesisaxis,xmin=1,xmax=30,ymin=0.62,ymax=0.705,xlabel={Training epoch},ylabel={Reconstruction loss},xtick={1,5,10,15,20,25,30},legend style={at={(0.98,0.97)},anchor=north east}]
+\addplot[teal,line width=1.2pt] table[x=epoch,y=train]{data/training.dat};
+\addplot[amber,line width=1.2pt,dashed] table[x=epoch,y=validation]{data/training.dat};
+\legend{Training,Validation}
+\end{axis}
+\end{tikzpicture}

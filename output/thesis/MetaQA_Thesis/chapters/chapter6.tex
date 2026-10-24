@@ -1,0 +1,111 @@
+\section{Implementation Structure}
+The implementation separates dataset adaptation, graph construction, capsule construction, retrieval, model artifacts, answer generation, and evaluation. Shared graph objects carry stable IDs, node properties, relation labels, and source metadata. Native MetaQA facts are loaded directly as graph facts; the primary branch does not extract a graph from generated text.
+
+The capsule pipeline contains dedicated modules for centrality, regions, anchors, hubs, expansion, repair, and the supergraph. Query execution uses a local adjacency representation and precomputed directed relation lookups. The planner artifact is exported as compressed NumPy arrays plus JSON metadata, so inference requires no training-library initialization.
+
+The baseline indexes a textual representation of every fact in a persistent normalized vector matrix. The recorded matrix contains 134,741 vectors of dimension 768. Loading an existing index is different from computing those embeddings from scratch; the offline index reports distinguish cached vectors from newly embedded vectors. Query-time evaluation includes an uncached question embedding for the baseline.
+
+\section{MetaQA Data and Graph Audit}
+The local MetaQA release is distributed across several archive directories. The adapter resolves the appropriate KB and official question splits, preserving question IDs and matching question-type annotations by line position. The study uses only the vanilla text question files. Multiple answer entities are parsed from the pipe-separated answer field.
+
+\begin{table}[H]
+\centering
+\caption{Local official vanilla question-split sizes. Evaluations use subsets of these splits.}
+\label{tab:splits}
+\begin{tabular}{lrrr}
+\toprule Hop level & Train & Development & Test\\\midrule
+1-hop & 96,106 & 9,992 & 9,947\\
+2-hop & 118,980 & 14,872 & 14,872\\
+3-hop & 114,196 & 14,274 & 14,274\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The indexed graph contains 40,124 canonical nodes and 134,741 fact edges across nine relation types. These are local implementation counts after its native parsing and canonicalization. They should not be treated as a new statement about every possible MetaQA preprocessing variant.
+
+\begin{table}[H]
+\centering\small
+\caption{Relation vocabulary in the local native graph.}
+\label{tab:relations}
+\begin{tabularx}{\textwidth}{L{4.8cm}Y}
+\toprule Relation & Stored movie-to-attribute meaning\\\midrule
+\code{DIRECTED_BY} & Director of a movie\\
+\code{STARRED_ACTORS} & Actor appearing in a movie\\
+\code{WRITTEN_BY} & Writer associated with a movie\\
+\code{HAS_GENRE} & Genre\\
+\code{IN_LANGUAGE} & Language\\
+\code{RELEASE_YEAR} & Release year\\
+\code{HAS_TAGS} & Descriptive tag\\
+\code{HAS_IMDB_RATING} & Rating attribute\\
+\code{HAS_IMDB_VOTES} & Vote-count attribute\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Training and Evaluation Separation}
+The planner uses 30,000 training questions and 3,000 development questions. It is then evaluated through the QA pipeline on sampled official test questions. Question-type labels can be used by the adapter to stratify the evaluator's sample; they are not supplied as features to runtime planning or traversal. Gold answer sets are used only for scoring.
+
+Capsule construction is unsupervised with respect to QA: it receives the native KB and configuration, with no questions or answers. The KB is shared across the official question splits, as is conventional for answering questions about a known graph. This is a transductive graph setting rather than a test of unseen graph entities.
+
+The structural reconstruction experiment uses a separate fact split. It deduplicates triples before assigning them to training or validation, excludes validation facts from message passing, and filters known true tails when sampling negatives. This fact-split protocol measures link reconstruction; it is distinct from the official question splits.
+
+\begin{figure}[H]
+\centering\input{figures/protocol}
+\caption[Separation of construction, learning, and evaluation]{Information boundaries in the experimental protocol. Construction uses KB structure, the planner learns from training annotations, development data supports checks and ablations, and test answers are confined to scoring.}
+\label{fig:protocol}
+\end{figure}
+
+\section{Experimental Families}
+\begin{table}[H]
+\centering\small
+\caption{MetaQA experiments and their interpretation.}
+\label{tab:experiments}
+\begin{tabularx}{\textwidth}{L{3.3cm}L{3.7cm}Y}
+\toprule Experiment & Question or fact sample & Purpose\\\midrule
+Native symbolic QA & 500 stratified test questions per hop & Complete-set accuracy of planning and retained-fact execution\\
+Capsule-only ablation & Same 500 test questions per hop & Dependence on facts outside selected capsules\\
+Matched retrieval & 200 identical test questions per hop for 2 and 3 hops & Complete-system retrieval latency comparison\\
+Anchor ablation & 200 matched development questions per hop & Degree versus betweenness-and-coverage construction\\
+Paired LLM generation & Same 20 three-hop test questions & Answer quality with the same model and set contract\\
+Structural reconstruction & 1,000 validation facts for ranking & Sampled filtered-tail ranking of optional R-GCN\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The symbolic and generation evaluations have different answer producers. The symbolic branch returns rendered endpoints without an LLM call. The paired generation experiment forces both systems to use the same local model over their respective saved contexts. Their scores are therefore reported in separate tables.
+
+\section{Answer-Set Metrics}
+The evaluator parses an answer list, normalizes entity strings, removes duplicates, and compares complete sets. For a question $q$ with intersection size $I_q=|A_q\cap\widehat A_q|$, precision and recall are
+\begin{equation}
+P_q=\frac{I_q}{\max(|\widehat A_q|,1)},\qquad R_q=\frac{I_q}{\max(|A_q|,1)},
+\end{equation}
+so an empty denominator contributes zero. The answer-set F1 is
+\begin{equation}
+F1_q=\frac{2P_qR_q}{P_q+R_q},\qquad
+\mathrm{EM}_q=\mathbb{1}[A_q=\widehat A_q].
+\end{equation}
+F1 is zero when precision and recall are both zero; equality of two empty sets still gives EM of one. The reported vanilla questions have nonempty gold sets. The headline scores are macro averages over questions, not a micro average over all answer entities. EM requires both no missing gold answers and no additional predicted entities.
+
+Context-hit metrics are different. A context containing at least one answer can still omit most of a multi-answer set. Supporting-path recall concerns evidence, and reciprocal rank concerns ordering. Neither is substituted for complete-set QA. This separation avoids interpreting a retrieved answer string or a ranked endpoint as a fully correct answer.
+
+\section{Latency Protocol}
+Native symbolic timing is measured on CPU and includes query processing, relation prediction, routing, traversal, context construction, and answer serialization. It excludes offline indexing and calls neither a query embedding model nor a language model. The 500-question native run overlapped background preparation work, so its latency includes possible hardware contention.
+
+The matched retrieval experiment excludes indexing and generation, includes uncached question-embedding inference in the baseline, and records a generic embedding warmup separately. Both systems use the same 200 question IDs and the same 12,000-character context ceiling. Mean, median, and p95 are derived from per-question wall times and are reported with their units. For sorted timings $t_0,\ldots,t_{n-1}$, p95 is the observation at index $\operatorname{round}(0.95(n-1))$.
+
+For mean latency $L_B$ and $L_O$, the ratio is $L_B/L_O$. It is a retrieval-system ratio, not an end-to-end LLM speedup. The systems differ in supervision and query embeddings, so the ratio does not isolate a capsule construction effect.
+
+\section{Generation Settings}
+The final paired diagnostic uses \code{qwen3:4b-instruct}, temperature zero, a 512-token output budget, and an 8192-token context window. Both systems use prompt version \code{cardinality_json_v2} with \code{answer_cardinality=set}. The same twenty sample IDs and completion counts are verified.
+
+The diagnostic replays saved retrieval contexts. Its timing measures generation only, excluding retrieval. The optimized generation-only mean is retained as a descriptive local measurement, while no controlled latency ratio is computed against the baseline because the baseline's first request includes a cold model load. Configuration and prompt choices were inspected during diagnostics, so these twenty questions are an exploratory sample rather than an untouched final model-selection evaluation.
+
+\section{Configuration and Platform}
+The saved evidence was produced on a local Windows system using Python 3.12 and an NVIDIA RTX 4050 Laptop GPU with 6~GB memory. The native symbolic queries run on CPU. The records do not fully specify the CPU model, thread scheduling, or background load, limiting the portability of absolute timing values.
+
+The evaluated capsule preset uses a 1,000-node region limit, 250 nodes and 900 edges per capsule, two offline expansion hops, five anchors per region, a normal-phase limit of five capsules per region, and complete node coverage. Query execution allows up to three relations, twelve selected capsules, 512 candidate endpoints, and 100 final paths. \Cref{tab:config} summarizes the experimental settings.
+
+\section{Validity Considerations}
+The official split prevents direct training on the reported test questions, but template similarity across splits can make the relation classifier's task relatively narrow. The explicit bracketed entity further simplifies linking. The sample sizes, native-KB scope, and complete-fact access must therefore accompany the answer scores.
+
+The strongest internal controls are matched question IDs, unchanged planner and budgets in the scope ablation, a common generator contract, and raw-record cross-checks. Remaining limitations include hardware contention, small generated-answer sample size, imperfect entity canonicalization, and the absence of a controlled R-GCN QA ablation. These constraints guide the interpretation in the next chapter.

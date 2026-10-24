@@ -48,3 +48,10 @@ Desktop.ini
 
 # Generated documentation bundle (the canonical files live in docs/)
 /docs.zip
+
+# Next.js studio
+node_modules/
+.next/
+*.tsbuildinfo
+/frontend/out/
+.playwright-cli/

@@ -1,0 +1,108 @@
+\section{Learning a Directed Plan from Question Text}
+The native fast branch uses a supervised classifier to map question wording to a directed relation sequence. The artifact contains 49 plan classes, a fitted TF-IDF vocabulary, inverse-document-frequency values, classifier weights and biases, and a class-to-plan mapping. The mapping is owned by the artifact; the runtime checks that each step contains a valid relation string and an in/out direction.
+
+The training set contains 10,000 sampled training questions per hop, for 30,000 questions in total. Development checking uses 1,000 questions per hop, for 3,000 total. Sampling is proportional across the question types in the complete official splits. Labels come from the training question-type annotations. These annotations are supervision for learning, not runtime features.
+
+\section{Entity Masking and Text Features}
+The classifier case-folds a question and replaces its bracketed entity with the token \code{entityseed}. For example, ``what movies did [person] direct'' becomes wording that describes the relation request without preserving the particular person's name. Unigrams, bigrams, and trigrams are extracted using a maximum vocabulary of 20,000 features.
+
+The masking serves two purposes. It focuses the classifier on the relation semantics expressed by the question, and it prevents dependence on the identity of a specific movie or person. Entity linking uses the original question separately, so masking the classifier input does not remove the starting node required for graph traversal.
+
+For the recognized vocabulary entries, feature values are formed from term counts and fitted IDF values, then L2-normalized. The exported inference implementation uses NumPy and sparse feature indices rather than loading the training library. The training script checks exported probabilities against the fitted classifier on a development subset.
+
+\section{Classifier and Confidence Gating}
+Training uses an SGD classifier with logistic loss, regularization parameter $10^{-5}$, up to 150 iterations, tolerance $10^{-5}$, and random seed 42. The multiclass implementation is one-versus-rest. For a feature vector $x$, each class $c$ obtains
+\begin{equation}
+z_c=w_c^\top x+b_c,\qquad
+p_c=\frac{\sigma(z_c)}{\sum_j\sigma(z_j)},\qquad
+\sigma(z)=\frac{1}{1+e^{-z}}.
+\label{eq:classifier}
+\end{equation}
+This is normalized sigmoid scoring, not a softmax classifier. Runtime logits are clipped to a finite range before the sigmoid to avoid numerical overflow. Stable sorting resolves equal class scores.
+
+The highest-ranked plan is accepted when its reported score is at least $\tau=0.55$. The score is an operational acceptance signal; calibration against actual correctness has not been established. An unrecognized question with no vocabulary features produces no predicted plan. Low-confidence or empty planned traversal can trigger bounded search. In symbolic-only answer mode, a fallback context is not relabelled as a confident planned answer: the answer can be an empty-set abstention.
+
+\section{Exact Entity Routing}
+The native graph branch looks up the bracketed entity using canonical names and exact entity membership. Relevant capsule IDs are obtained from the entity-to-capsule index. Up to twelve capsules are selected under the evaluated preset. No query embedding or capsule-summary embedding is required for this exact-entity route.
+
+This design is efficient because the input already marks the seed entity. It is also sensitive to canonicalization. Case-insensitive names and ambiguous movie titles can merge facts associated with different surface forms. The planner can predict the correct relation while the entity representation exposes a broader fact set than the benchmark answer annotation. The error analysis in \cref{sec:errors} therefore separates planning failures from endpoint-set mismatches.
+
+\section{Indexed Directed Execution}
+Before querying, the system groups neighboring facts by $(\text{node ID},\text{relation},\text{direction})$. Execution can then look up only the transitions required by the plan. Starting from a seed $z$, define the frontier $F_0=\{z\}$. For a plan step $(r_j,d_j)$,
+\begin{equation}
+F_j=\bigcup_{u\in F_{j-1}}\operatorname{Neighbors}(u,r_j,d_j).
+\end{equation}
+The actual implementation additionally retains witness edges, enforces path and endpoint budgets, and optionally checks an allowed-edge set. It does not materialize every possible walk through the graph.
+
+Intermediate endpoints are deduplicated. The executor retains up to two witnesses for an endpoint during expansion when their last edges differ, then selects one witness for each final endpoint. It forbids reuse of the same fact ID within a path, while allowing an entity to be revisited. This distinction matters when one person can validly occupy more than one role, such as director and writer.
+
+\begin{algorithm}[htbp]
+\caption{Execute an accepted directed plan}
+\label{alg:execute}
+\small
+\begin{algorithmic}[1]
+\Require Seeds $Z_q$, plan $\pi$, relation index, optional allowed edges
+\Ensure Bounded endpoint witnesses
+\State Initialize output paths to the empty list
+\For{each distinct seed $z$}
+\State Frontier $\gets$ seed with empty witness
+\For{each $(r,d)$ in $\pi$}
+\State Next frontier $\gets\varnothing$
+\For{each endpoint witness in Frontier}
+\For{each indexed neighbor for $(\operatorname{end},r,d)$}
+\State Reject edges outside allowed scope or already used by this witness
+\State Respect the distinct-endpoint budget
+\State Retain up to two witnesses per new endpoint with distinct final edges
+\EndFor
+\EndFor
+\State Frontier $\gets$ Next frontier
+\EndFor
+\State Select one final witness per endpoint and append paths
+\EndFor
+\State Select final paths with seed coverage under the configured limit
+\State \Return selected paths
+\end{algorithmic}
+\end{algorithm}
+
+\section{Full-Fact and Capsule-Only Scopes}
+The primary planned scope has access to all indexed KB facts, including portal facts and facts represented in capsules that were not selected for the current route. This is why it is described as learned planning with retained-fact access. Its accuracy cannot be attributed exclusively to traversal inside twelve selected capsules.
+
+The capsule-only ablation changes the allowed-edge set to the union of edge IDs in the selected capsules. Every execution step rejects an edge outside that set. The same questions, planner, and path limits are used. This creates a direct test of whether the selected capsules retain sufficient fact chains for complete answer sets.
+
+The authoritative graph and its relation index remain present in both conditions. The restriction is enforced during traversal. Consequently, the ablation is a retrieval-scope test, not a memory-consumption comparison or an experiment in reconstructing facts that have been deleted from storage.
+
+\section{Fallback Search and Witness Rendering}
+When no accepted plan returns paths, bounded graph search can use exact seeds or a merged capsule graph. Candidate paths are ranked and reduced with seed coverage. The native exact-seed fallback can walk the local indexed graph directly, avoiding repeated copying of capsule memberships. This route is distinguished in instrumentation from learned directed execution.
+
+The context builder renders selected paths using original entity names, relation labels, and edge directions. It limits the character budget to 12,000 in the reported experiments. Duplicate facts can be shared across rendered paths, but only retained paths contribute answer endpoints. The symbolic branch then returns a sorted JSON answer list using \cref{eq:endpoints}.
+
+\begin{figure}[H]
+\centering\input{figures/queryflow}
+\caption[Query-time planning and answer flow]{Confidence-gated native query execution. An accepted plan is executed over the configured fact scope; fallback retrieval is recorded separately. Symbolic answers require rendered planned witnesses.}
+\label{fig:queryflow}
+\end{figure}
+
+\section{Optional Generated Answers}
+The generator branch receives the rendered context and an explicit complete-answer-set request. Both baseline and optimized contexts use the same answer prompt version and local Qwen model in the paired diagnostic. The response is parsed as a list of distinct answers and evaluated using the same set metrics.
+
+Generation can still fail when evidence is complete. It may return a subset of a large list, select the wrong entity type, or reformulate a name in a way that differs from the normalization contract. Such failures should not be counted as retrieval failures merely because the final answer is wrong. Conversely, fluent output does not rescue missing graph support.
+
+\section{Optional Structural Reconstruction}
+The R-GCN experiment uses two relation-aware message-passing layers and 64-dimensional embeddings. A general layer has the form
+\begin{equation}
+h_v^{(l+1)}=\rho\left(W_0^{(l)}h_v^{(l)}+
+\sum_{r\in\mathcal R}\sum_{u\in\mathcal N_r(v)}
+\frac{1}{c_{v,r}}W_r^{(l)}h_u^{(l)}\right),
+\end{equation}
+with relation-dependent transformations and a self contribution~\cite{rgcn}. The DistMult decoder scores a triple using
+\begin{equation}
+f(u,r,v)=\sum_{j=1}^{d} h_{u,j}\,e_{r,j}\,h_{v,j}.
+\end{equation}
+Because this expression is symmetric in $u$ and $v$, it is a reconstruction model with a known directional limitation~\cite{distmult}.
+
+The reconstruction experiment is optional and separate from the primary native planner. The symbolic answer scores and millisecond native timings do not involve an R-GCN forward pass or a learned text-to-R-GCN projection. A structural model trained on links may organize topology without aligning directly to language; demonstrating QA benefit requires a controlled additional experiment.
+
+\section{Execution Cost and Limits}
+For a fixed accepted plan, execution inspects indexed transitions for the requested relation and direction at each frontier. Endpoint deduplication avoids storing every combinatorial witness, and the maximum of 512 distinct candidate endpoints per step bounds frontier growth. Up to 100 final paths are selected, and rendering can reduce that set further.
+
+These bounds control work, but a highly branching relation can still be expensive to inspect. A valid large answer set can exceed the path or context budget. The reported accuracy reflects the observed sample and configured limits, rather than a proof that every MetaQA question is answered completely under every budget.

@@ -1,0 +1,10 @@
+{
+  "answer": "**Who directed [Titanic]?**  \n- Jean Negulesco  \n- James Cameron  \n\n**Which films did [Christopher Nolan] direct?**  \n- The Dark Knight Rises  \n- Batman Begins  \n- Memento  \n- Inception  \n- The Prestige  \n- Doodlebug  \n- Following  \n- The Dark Knight  \n- Insomnia  \n- Interstellar",
+  "missing_titles": [],
+  "facts": "F001: The Dark Knight Rises -[DIRECTED_BY]-> Christopher Nolan\nF002: Batman Begins -[DIRECTED_BY]-> Christopher Nolan\nF003: Memento -[DIRECTED_BY]-> Christopher Nolan\nF004: Inception -[DIRECTED_BY]-> Christopher Nolan\nF005: The Prestige -[DIRECTED_BY]-> Christopher Nolan\nF006: Doodlebug -[DIRECTED_BY]-> Christopher Nolan\nF007: Following -[DIRECTED_BY]-> Christopher Nolan\nF008: The Dark Knight -[DIRECTED_BY]-> Christopher Nolan\nF009: Titanic -[DIRECTED_BY]-> Jean Negulesco\nF010: Insomnia -[DIRECTED_BY]-> Christopher Nolan\nF011: Titanic -[DIRECTED_BY]-> James Cameron\nF012: Interstellar -[DIRECTED_BY]-> Christopher Nolan",
+  "usage": {
+    "input_tokens": 716,
+    "output_tokens": 76,
+    "eval_duration_ns": 1358737000
+  }
+}

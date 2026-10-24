@@ -1,0 +1,221 @@
+\section{Overview of the Evidence}
+This chapter reports only MetaQA measurements from the corrected schema-6 evidence snapshot. The main results concern sampled official test questions answered by the learned planner and symbolic executor. A separate matched experiment measures retrieval latency, and a smaller paired diagnostic measures LLM-generated answers. Development anchor ablations and structural reconstruction are reported as separate component studies.
+
+The numbers are local evaluator results backed by saved per-question records~\cite{project}. They are not full official test-set scores. The discussion distinguishes observed answer quality, retrieval cost, and component attribution rather than treating every positive metric as evidence for the same claim.
+
+\section{Constructed Graph and Capsule Collection}
+\begin{table}[H]
+\centering
+\caption{Recorded MetaQA graph and construction statistics.}
+\label{tab:construction}
+\begin{tabular}{lr}
+\toprule Quantity & Value\\\midrule
+Canonical graph nodes & 40,124\\
+Original fact edges & 134,741\\
+Relation types & 9\\
+Connected construction regions & 4,255\\
+Capsules after deduplication and fallback & 8,102\\
+Coverage-fallback capsules & 3,017\\
+Hubs at incident-edge threshold 17 & 2,145\\
+Node coverage & 100\%\\
+Distinct facts represented inside capsules & 111,705\\
+Portal facts & 23,036\\
+Fact coverage inside capsules & 82.90\%\\
+Fact coverage including portals & 100\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\Cref{tab:construction} shows complete node representation but incomplete edge representation inside capsules alone. The 111,705 represented fact IDs are obtained from 134,741 total facts minus 23,036 portals. Because capsules overlap, summing individual capsule edge counts would not give this distinct-fact quantity.
+
+The recorded fallback count is 3,017 of 8,102 capsules, or approximately 37.2\%. This demonstrates why the fallback phase must be treated as part of the construction rather than an exceptional implementation detail. Coverage is achieved by adding retrieval units, not by assuming the normal anchor phase already represents every node.
+
+The saved three-hop native run records a 42.05-second capsule build. Background load and reuse differ across runs, so this value is a descriptive build measurement. It is not used as a controlled degree-versus-betweenness construction-cost comparison.
+
+\section{Native Symbolic Answer Quality}
+\begin{table}[H]
+\centering\small
+\caption{Native planned QA on 500 stratified test questions per hop. F1 is macro answer-set F1; timing excludes indexing and includes possible background contention.}
+\label{tab:native}
+\begin{tabular}{lrrrrr}
+\toprule Hop & Correct / 500 & Set EM (\%) & Set F1 (\%) & Mean (ms) & P95 (ms)\\\midrule
+1 & 467 & 93.4 & 97.76 & 4.74 & 9.45\\
+2 & 486 & 97.2 & 99.35 & 5.36 & 9.47\\
+3 & 485 & 97.0 & 99.79 & 5.55 & 10.45\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The primary branch exceeds 90\% set EM at every tested hop level. The recorded planner development accuracy is 100\% on its 3,000-question development subset, and all 500 runtime questions in each native hop run used learned directed planning. The perfect development classification score is consistent with MetaQA's narrow relation templates; it does not imply perfect end-to-end QA or general language understanding.
+
+The gap between EM and F1 is informative. Exact match penalizes even one extra entity in an otherwise complete set. The high F1 scores indicate that many non-exact answers substantially overlap the annotated set. Error categories derived from the records are examined in \cref{sec:errors}.
+
+The overall equal-hop sample contains 1,438 exact answers out of 1,500 questions, or 95.87\% pooled EM. This is a descriptive aggregate over an equally sized sample from each hop. It is not a population-weighted full-test estimate because the official test splits have different sizes.
+
+\section{Dependence on Selected-Capsule Coverage}
+\begin{figure}[H]
+\centering\input{figures/native_accuracy}
+\caption[Native exact match and capsule-only ablation]{Answer-set exact match with retained-fact access and with traversal restricted to selected-capsule edges. Each bar uses 500 identical test questions per hop and the same learned planner.}
+\label{fig:native_accuracy}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Capsule-only scope ablation on the same native test samples.}
+\label{tab:scope}
+\begin{tabular}{lrrrr}
+\toprule & \multicolumn{2}{c}{Set EM (\%)} & \multicolumn{2}{c}{Set F1 (\%)}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Hop & Retained facts & Capsule only & Retained facts & Capsule only\\\midrule
+1 & 93.4 & 75.2 & 97.76 & 83.14\\
+2 & 97.2 & 65.8 & 99.35 & 81.75\\
+3 & 97.0 & 14.2 & 99.79 & 26.69\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The three-hop scope restriction lowers set EM by 82.8 percentage points. This is the clearest attribution result in the thesis. The high primary answer scores require access to indexed facts outside the selected capsule edge sets; they cannot be credited to capsule construction alone.
+
+Several mechanisms explain the gap. Offline capsules grow only two hops from an anchor, while a query can require three directed steps from its seed. Relation-balanced selection preserves a useful variety of facts but is not optimized for each question's exact relation plan. Full node coverage ensures a node exists somewhere in the collection, while a query selects only twelve capsules. Finally, portals retain edges that no capsule contains. All these conditions can leave an otherwise correct plan without a complete chain in capsule-only scope.
+
+The ablation changes selected-edge access, so the difference includes both portal facts and facts represented in unselected capsules. It does not isolate portal edges alone. A dedicated portal-only-versus-unselected-capsule ablation would be needed to separate those contributions.
+
+\section{Matched Retrieval Latency}
+\begin{table}[H]
+\centering\small
+\caption{Retrieval-only latency on 200 matched MetaQA test questions per hop. Baseline includes uncached question embedding; generation and offline indexing are excluded.}
+\label{tab:latency}
+\begin{tabular}{lrrrrr}
+\toprule & \multicolumn{2}{c}{Mean (ms)} & \multicolumn{2}{c}{P95 (ms)} & Mean ratio\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Hop & Baseline & Optimized & Baseline & Optimized & Baseline / optimized\\\midrule
+2 & 184.86 & 5.80 & 235.41 & 10.55 & 31.9$\times$\\
+3 & 177.64 & 5.17 & 219.29 & 9.40 & 34.4$\times$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering\input{figures/latency}
+\caption[Matched retrieval mean latency]{Mean retrieval latency in the matched 200-question experiments. The comparison is between complete repository systems with different planning and embedding paths.}
+\label{fig:latency}
+\end{figure}
+
+The optimized system is faster by mean and p95 in both matched hop conditions. The baseline embeds each uncached question and performs dense source ranking plus graph expansion. The optimized native branch uses an inexpensive classifier and relation lookups without query embedding. These architectural differences account for much of the observed ratio.
+
+The speed result supports RQ2 for the measured local system configuration. It does not establish an isolated capsule speedup or an end-to-end generation speedup. It also does not compare against the Microsoft GraphRAG implementation. Absolute millisecond measurements depend on the recorded machine, caches, warmup, and background workload.
+
+\section{Paired Generated Answers}
+\begin{table}[H]
+\centering
+\caption{Final complete-set generation diagnostic: twenty identical MetaQA three-hop questions, same local Qwen model and decoding settings.}
+\label{tab:generation}
+\begin{tabular}{lrrr}
+\toprule Evidence system & Correct / 20 & Set EM (\%) & Set F1 (\%)\\\midrule
+Dense-plus-graph baseline & 1 & 5.0 & 26.47\\
+Optimized retrieval & 15 & 75.0 & 94.55\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering\input{figures/generation}
+\caption[Paired generated-answer quality]{Generated answer-set EM and F1 from the final twenty-question diagnostic. One correct question changes EM by five percentage points.}
+\label{fig:generation}
+\end{figure}
+
+The optimized evidence improves both set EM and F1 with the same generator. All gold answers are present in the optimized rendered contexts for this sample, yet five generated answers are not exact matches. Complete evidence is therefore not sufficient for perfect complete-set generation.
+
+The final set-oriented answer contract restores completeness that can be lost under a generic single-answer interpretation. This contract is applied to both systems. The result is a small exploratory diagnostic, with no statistical significance or general full-test claim. It is also separate from the 500-per-hop symbolic results because the answer producer and sample differ.
+
+The optimized generation-only mean is 1.58~s, median 1.20~s, and p95 4.74~s. The baseline's first generation request includes a 47.83-second cold load. A ratio of the two means would confound retrieval quality, warmup, and generation conditions, so no such ratio is reported.
+
+\section{Degree versus Betweenness-and-Coverage Anchors}
+\begin{table}[H]
+\centering
+\caption{Development anchor ablation with selected-capsule-only execution; 200 matched questions per hop.}
+\label{tab:anchors}
+\begin{tabular}{lrrrr}
+\toprule & \multicolumn{2}{c}{Set EM (\%)} & \multicolumn{2}{c}{Set F1 (\%)}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Hop & Degree & Betweenness & Degree & Betweenness\\\midrule
+1 & 80.0 & 79.0 & 89.25 & 86.70\\
+2 & 68.5 & 70.5 & 82.93 & 82.98\\
+3 & 11.5 & 12.0 & 24.82 & 23.86\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering\input{figures/anchors}
+\caption[Development anchor-strategy ablation]{Capsule-only development set EM for degree and sampled betweenness with coverage. The latter has no consistent quality advantage across the reported metrics.}
+\label{fig:anchors}
+\end{figure}
+
+Betweenness is one percentage point lower on one-hop EM, two points higher on two-hop EM, and half a point higher on three-hop EM. The F1 comparison is mixed, including a lower three-hop F1. These differences do not justify a universal superiority claim. All-fact planned answers are identical between the two construction strategies in the recorded development ablation.
+
+The strategy also influences expansion ranking through its centrality inputs. The experiment therefore evaluates the configured construction strategy rather than changing only a single anchor. Offline timing records overlap different background loads and are not used to establish a centrality-cost advantage.
+
+\section{Optional R-GCN Training Evidence}
+\begin{figure}[H]
+\centering\input{figures/training}
+\caption[MetaQA structural training curves]{Recorded training and validation loss over thirty epochs for the optional MetaQA R-GCN reconstruction model. These curves measure the reconstruction objective, not QA accuracy.}
+\label{fig:training}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{MetaQA structural reconstruction protocol and sampled ranking scores.}
+\label{tab:rgcn}
+\begin{tabular}{lr}
+\toprule Quantity & Value\\\midrule
+Unique training facts & 120,211\\
+Unique validation facts & 13,356\\
+Duplicate train/validation overlap & 0\\
+Layers / embedding dimension & 2 / 64\\
+Epochs & 30\\
+Initial / final training loss & 0.6972 / 0.6275\\
+Initial / best validation loss & 0.6922 / 0.6390\\
+Sampled filtered-tail MRR & 0.2736\\
+Sampled Hits@1 & 19.7\%\\
+Sampled Hits@3 & 27.9\%\\
+Sampled Hits@10 & 42.6\%\\
+Ranking examples / mean candidates & 1,000 / 100\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Training uses AdamW with learning rate 0.002 and weight decay 0.0001, and selects the checkpoint by validation loss. Known true tails are filtered from up to 99 unique negative candidates per validation example. Average tie rank is used. The MRR and Hits scores therefore concern sampled filtered-tail ranking, not ranking against every entity in the KB.
+
+The loss decreases across the recorded epochs, but there is no controlled experiment demonstrating incremental QA benefit from the structural artifact. The native fast branch does not call this model. The result is evidence of a trained optional representation, not an explanation for the primary answer accuracy.
+
+\section{Answer-Set Error Analysis}\label{sec:errors}
+The native per-question CSVs permit a direct descriptive analysis of non-exact answers. A precision below one with recall equal to one indicates extra predicted entities; recall below one with precision equal to one indicates missing entities. The categories in \cref{tab:errors} are computed from the stored precision and recall values, without running a new QA experiment.
+
+\begin{table}[H]
+\centering
+\caption{Native symbolic errors classified by set precision and recall.}
+\label{tab:errors}
+\begin{tabular}{lrrrr}
+\toprule Hop & Non-exact & Extra only & Missing only & Both\\\midrule
+1 & 33 & 33 & 0 & 0\\
+2 & 14 & 12 & 2 & 0\\
+3 & 15 & 12 & 3 & 0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For the one-hop question about the language of \emph{Insomnia}, the gold set contains Norwegian, while the rendered KB facts expose English and Norwegian at the canonical seed. The symbolic answer contains both and receives precision 0.5 and recall 1. This is consistent with ambiguity in canonical entity names or fact-to-annotation alignment; it is not evidence that the language relation was predicted incorrectly.
+
+For a two-hop question about screenwriters of films directed by Paul Rodriguez, the annotated answer is Mark Twain, while rendered facts support Mark Twain and Paul Rodriguez. The extra endpoint makes the set non-exact even though the requested directed chain is present. Removing such endpoints solely because they are absent from a test answer would improperly use gold labels at runtime.
+
+For the three-hop question asking release years of films whose actors also appear in \emph{Gun the Man Down}, the annotated years are 1952 and 1954. A rendered fact additionally assigns 2006 to \emph{Them!}, leading to a three-item prediction. The resulting precision is $2/3$, recall is one, and F1 is 0.8. These examples illustrate why high F1 can coexist with lower exact match.
+
+The five missing-only errors across two and three hops warrant separate diagnosis of canonicalization, path deduplication, frontier limits, and rendering budgets. The stored aggregate categories alone do not identify which mechanism caused each omission. The thesis therefore treats those mechanisms as hypotheses for targeted future analysis, not measured causal findings.
+
+\section{Answers to the Research Questions}
+RQ1 is supported within the sampled native task: the combined system obtains 93.4--97.2\% complete-set EM and 97.76--99.79\% macro set F1. RQ2 is supported for the matched local retrieval configuration: mean latency ratios are 31.9$\times$ and 34.4$\times$ for two and three hops. Both conclusions depend on the native-KB input, template-supervised planner, explicit entity seed, and retained-fact access.
+
+RQ3 shows strong dependence on facts outside selected capsules, particularly at three hops. RQ4 finds no consistent advantage for betweenness over degree. The paired generation diagnostic supports the usefulness of the optimized evidence for the chosen local model but is limited to twenty inspected questions.
+
+The evidence supports a high-performing combined MetaQA system. It also places clear limits on attribution: neither capsule construction alone nor the optional R-GCN is established as the cause of the high native answer scores.

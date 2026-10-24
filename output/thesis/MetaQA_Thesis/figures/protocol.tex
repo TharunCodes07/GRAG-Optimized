@@ -1,0 +1,18 @@
+\begin{tikzpicture}
+\node[block] (kb) at (0,0) {Native MetaQA KB\\no QA labels};
+\node[special] (cap) at (0,-2.5) {Offline capsules\\and fact indexes};
+\draw[flow] (kb)--(cap);
+\node[block] (tr) at (5.5,0) {Official train subset\\30,000 questions};
+\node[special] (pl) at (5.5,-2.5) {Learned 49-class\\relation planner};
+\draw[flow] (tr)--node[right=2mm,edge label]{labels}(pl);
+\node[block] (dev) at (11,0) {Development data\\checks and ablations};
+\draw[flow,dashed] (dev.south)--(11,-2.5)--node[above=2mm,edge label]{validation}(pl.east);
+\node[special] (run) at (5.5,-5) {Frozen query system\\question text + seed};
+\draw[flow] (cap.south)|-(run.west);\draw[flow] (pl)--(run);
+\node[block] (test) at (0,-7.5) {Official test subset\\input questions};
+\draw[flow] (test.north)|-(run.west);
+\node[block] (out) at (5.5,-7.5) {Answer sets\\and witnesses};
+\draw[flow] (run)--(out);
+\node[optional] (score) at (11,-7.5) {Evaluator\\gold answer sets};
+\draw[flow] (out)--(score);
+\end{tikzpicture}

@@ -1,0 +1,1 @@
+{"input_dim":2,"output_dim":2,"architecture":"identity_residual_mlp","target_space":"semantic_capsule_text","target_manifest":"semantic.npz","capsule_fingerprint":"2f737d068029fbdc4e97a9150e02949ccd8ce95747375e8d27c208cd076476e3"}

@@ -1,0 +1,10 @@
+\begin{tikzpicture}
+\node[block,text width=2.8cm] (m1) at (0,0) {Movie A\\\footnotesize question seed};
+\node[special,text width=2.8cm] (a) at (4.1,0) {Actor\\\footnotesize bridge entity};
+\node[block,text width=2.8cm] (m2) at (8.2,0) {Movie B\\\footnotesize related film};
+\node[special,text width=2.8cm] (d) at (12.3,0) {Director\\\footnotesize answer endpoint};
+\draw[fact] (m1)--node[above=11mm,edge label]{actor / out}(a);
+\draw[fact] (a)--node[above=11mm,edge label]{actor / in}(m2);
+\draw[fact] (m2)--node[above=11mm,edge label]{director / out}(d);
+\node[annotation,text width=15cm] at (6.15,-1.65) {Question: Who directed the movies featuring actors from Movie A?\\[3pt]Plan: \texttt{STARRED\_ACTORS/out $\rightarrow$ STARRED\_ACTORS/in $\rightarrow$ DIRECTED\_BY/out}};
+\end{tikzpicture}

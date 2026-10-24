@@ -1,0 +1,29 @@
+\section{Summary of the Work}
+This thesis develops and evaluates a capsule-based graph retrieval system for MetaQA's vanilla text questions and native movie knowledge base. The offline builder creates weakly connected, bounded, overlapping capsules through sampled shortest-path betweenness, marginal neighborhood coverage, and relation-balanced expansion. Repair preserves valid membership and capacity limits. Fallback capsules provide full node representation, and portal IDs retain every original fact omitted from capsule content.
+
+At query time, a TF-IDF classifier predicts an ordered directed relation plan from masked question text. Exact entity linking supplies the seed, and indexed relation traversal selects witness paths. The symbolic branch returns the endpoints of rendered planned witnesses, while an optional local generator uses an explicit complete-set contract. Construction, planning, execution, and generation are evaluated separately enough to identify important limitations.
+
+\section{Main Findings}
+On 500 stratified test questions per hop, the complete native branch achieves set EM of 93.4\%, 97.2\%, and 97.0\%, with macro set F1 of 97.76\%, 99.35\%, and 99.79\%. A separate matched retrieval comparison obtains mean latencies of 5.80 and 5.17~ms for two and three hops, compared with 184.86 and 177.64~ms for the repository baseline. The optimized system's supervised planning and skipped query embeddings are material parts of this comparison.
+
+The scope ablation provides the principal qualification. Restricting the same planner to selected-capsule edges lowers three-hop EM to 14.2\%. High primary accuracy therefore depends on retained-fact access beyond the selected capsules. Full fact availability is preserved rather than compressed away. The development anchor study does not show a consistent advantage for betweenness over degree, and the optional R-GCN training record does not establish incremental QA benefit.
+
+The twenty-question generation diagnostic obtains 75\% set EM with optimized evidence and 5\% with baseline evidence using the same local model. This is encouraging evidence for improved context quality under the configured contract. Its small inspected sample, distinct answer producer, and cold-load timing conditions prevent stronger full-test or end-to-end speed claims.
+
+\section{Limitations}
+The relation planner is trained using question-type labels and evaluated on a template-based task with explicit bracketed entities. Its excellent development classification score does not establish robustness to arbitrary paraphrases or unmarked entities. The main question evaluations are sampled subsets rather than the entire official test splits.
+
+Capsule construction is a heuristic with validity guarantees, not an optimal subgraph-selection algorithm. A selected set can omit later-hop facts even though the full collection covers every node. Query frontier, final-path, and context budgets can affect complete answer recovery. Canonical name ambiguity and differences between KB facts and annotated answer sets also cause non-exact outputs, as illustrated by the saved error examples.
+
+Timing is hardware-dependent and excludes offline preparation. Some measurements overlap background work, while the generated-answer diagnostic includes model warmup differences. The available records support local descriptive claims and matched retrieval comparisons, but not universal absolute latency predictions.
+
+\section{Future Work}
+The most direct next step is to improve selected-capsule edge coverage for long relation plans. Plan-aware capsule selection could prioritize the capsules containing each required relation transition, rather than relying mainly on seed membership. A controlled evaluation should separately allow selected edges, portal edges, and edges in unselected capsules to locate the source of the large three-hop coverage gap.
+
+Entity handling also deserves targeted work. Preserving distinct movie identities behind identical canonical titles could reduce extra endpoints without consulting gold answers. Large answer sets should be tested against path and context budgets, with adaptive rendering that preserves one witness per answer while minimizing repeated facts.
+
+Planner robustness should be measured on development paraphrases that differ from the training templates, questions without bracket markers, and inputs requiring conjunction or exclusion. Confidence calibration and explicit abstention can then be evaluated under those conditions before extending the planner's expressiveness. Any final accuracy claim should use a frozen configuration on a larger untouched test evaluation.
+
+The optional structural model requires a controlled QA ablation before it can be credited as a retrieval improvement. A useful study would hold seeds, plan predictions, budgets, and answer production fixed while changing only the structural reranking component. Direction-aware reconstruction objectives may also better suit asymmetric movie relations than the current symmetric decoder.
+
+Larger generation samples and controlled timing remain priorities for evaluation.

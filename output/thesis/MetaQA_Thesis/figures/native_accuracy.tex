@@ -1,0 +1,7 @@
+\begin{tikzpicture}
+\begin{axis}[thesisaxis,ybar=5pt,bar width=20pt,ymin=0,ymax=110,ytick={0,20,40,60,80,100},xtick={1,2,3},xticklabels={1-hop,2-hop,3-hop},xlabel={MetaQA test slice},ylabel={Answer-set exact match (\%)},enlarge x limits=0.25,nodes near coords,nodes near coords style={font=\small,/pgf/number format/fixed,/pgf/number format/precision=1},legend style={at={(0.5,1.07)},anchor=south,legend columns=2}]
+\addplot[fill=teal,draw=teal] table[x=hop,y=planned_em]{data/native.dat};
+\addplot[fill=amber!80,draw=amber] table[x=hop,y=capsule_em]{data/native.dat};
+\legend{Planner + retained facts,Selected capsules only}
+\end{axis}
+\end{tikzpicture}

@@ -1,0 +1,14 @@
+\begin{tikzpicture}
+\node[block] (g) at (0,0) {Directed graph\\with stable fact IDs};
+\node[block] (r) at (5.5,0) {Connected regions\\and hub statistics};
+\node[block] (b) at (11,0) {Sampled betweenness\\or degree};
+\draw[flow] (g)--(r);\draw[flow] (r)--(b);
+\node[special] (a) at (11,-2.6) {Coverage-aware\\anchor selection};
+\node[special] (x) at (5.5,-2.6) {Relation-balanced\\bounded expansion};
+\node[special] (v) at (0,-2.6) {Connected repair\\and descriptions};
+\draw[flow] (b)--(a);\draw[flow] (a)--(x);\draw[flow] (x)--(v);
+\node[block] (d) at (0,-5.2) {Deduplication and\\coverage fallback};
+\node[optional] (p) at (5.5,-5.2) {Owners, supergraph\\and portal facts};
+\node[special] (o) at (11,-5.2) {Queryable capsules\\complete fact access};
+\draw[flow] (v)--(d);\draw[flow] (d)--(p);\draw[flow] (p)--(o);
+\end{tikzpicture}

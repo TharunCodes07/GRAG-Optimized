@@ -1,0 +1,44 @@
+\section{Background}
+Question answering over a knowledge graph is a structured retrieval problem. A question can name one entity while asking for another entity several relations away. Answering it requires the system to interpret the question, identify a starting node, follow relations with the correct direction, and retain enough evidence to justify the result. A fluent response is useful only when it corresponds to the requested entities and includes every answer required by the task.
+
+Retrieval-augmented generation combines external evidence with a language model~\cite{rag}. When the evidence is a graph, retrieval can preserve explicit relations between entities rather than relying entirely on similarity between text fragments. However, graph structure introduces its own challenges. Large-degree nodes can produce broad expansions; short contexts can discard useful paths; and a relation followed backwards can lead to an entity of the wrong type.
+
+This thesis examines these challenges through MetaQA, a movie-domain question-answering resource with one-hop, two-hop, and three-hop questions~\cite{metaqa}. The study uses its vanilla text questions and native knowledge base. The bracketed entity in a question provides an explicit starting entity, while the remaining words describe the relation sequence to be executed. The answer may contain several entities, so the evaluation requires complete normalized answer sets.
+
+\section{Motivation}
+A dense retrieval baseline can retrieve facts that contain words or meanings close to a question. It can then expand a graph neighborhood to collect related evidence. This approach is practical, but relevance to the starting entity does not ensure relevance to the complete reasoning chain. For example, retrieving actors of a named movie is insufficient when the question asks for the directors of other movies featuring those actors. Both the intermediate movie nodes and the final director relation must survive retrieval.
+
+The project therefore considers two complementary mechanisms. First, it organizes the graph into small connected capsules before questions arrive. A capsule retains directed facts, an anchor, membership information, and a deterministic description. Second, it predicts a short directed relation plan from question text and executes that plan over indexed facts. A portal-edge index preserves facts omitted from capsule contents so that offline budgeting does not destroy the authoritative knowledge base.
+
+These mechanisms address different problems. Capsules organize local graph structure and provide a bounded retrieval unit. The planner selects the relations relevant to a question. Symbolic execution follows those relations and provides witness paths. A rigorous evaluation must distinguish their contributions, particularly when high answer accuracy depends on facts outside the selected capsules.
+
+\begin{figure}[H]
+\centering\input{figures/motivation}
+\caption[Multi-hop answer retrieval with directed relations]{Illustrative three-hop retrieval: a movie leads to an actor, the actor leads to another movie through an incoming actor relation, and that movie leads to a director. The small graph is explanatory and is not an experimental record.}
+\label{fig:motivation}
+\end{figure}
+
+\section{Problem Statement}
+The central problem is to answer a MetaQA question with a complete set of supported entities while controlling query-time retrieval work. Given a directed graph $G$, a natural-language question $q$, and its linked seed entity, the system must select and render witness paths whose endpoints satisfy the relation sequence expressed by $q$. The rendered context and returned answer must agree: an answer endpoint that is not supported by a retained, rendered path should not be returned.
+
+Offline construction must satisfy a second requirement. Capsule size limits should create manageable retrieval units without silently dropping nodes or facts from the searchable knowledge base. Node coverage is repaired by adding fallback capsules, and omitted facts are retained as portals. These guarantees preserve access; they do not guarantee that every bounded query finds every correct answer.
+
+\section{Objectives}
+The work has five objectives:
+\begin{enumerate}
+\item Construct deterministic, connected graph capsules with explicit node and edge capacities, relation-balanced expansion, and complete node coverage.
+\item Preserve omitted directed facts through a portal index and describe precisely which graph properties the construction guarantees.
+\item Learn a lightweight question-to-relation planner using training labels while excluding test labels and answers from runtime inference.
+\item Compare the complete optimized system with the repository's dense-plus-graph baseline under matched MetaQA retrieval and generation protocols.
+\item Measure capsule-only and anchor-strategy ablations so that observed gains are attributed to the components actually responsible for them.
+\end{enumerate}
+
+\section{Research Questions}
+The experiments are organized around four research questions. RQ1 asks whether the learned planner and symbolic executor can recover complete answer sets across all three MetaQA hop levels. RQ2 asks whether the complete system reduces retrieval latency relative to the repository baseline on matched questions. RQ3 asks how much answer quality depends on access to facts beyond selected capsules. RQ4 asks whether sampled betweenness with coverage produces a consistent capsule-only advantage over degree-based anchors.
+
+An additional diagnostic examines whether better retrieved evidence improves generated answers when both systems use the same local language model and the same complete-set output requirement. This diagnostic is smaller than the symbolic experiment and is interpreted at its own sample size.
+
+\section{Scope and Contributions}
+All empirical results in this thesis concern MetaQA. The study covers the native movie knowledge base and vanilla text questions with one to three hops. It reports sampled official test evaluations, development ablations, optional structural reconstruction, and a small paired generation diagnostic. It does not present full official test-set scores or claim a new official benchmark ranking.
+
+The main contribution is an implementation and evaluation of a combined system with bounded connected capsules, complete retained-fact access, learned directed relation planning, and evidence-consistent answer serialization. A second contribution is the construction specification: its connectivity, capacity, coverage, and portal properties are stated separately from heuristic quality choices. A third is the evidence-based component analysis, which exposes the limits of capsule-only retrieval and avoids equating link reconstruction with question-answering accuracy~\cite{project}.

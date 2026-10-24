@@ -1,0 +1,15 @@
+\begin{tikzpicture}
+\node[block,text width=4.0cm] (q) at (0,0) {Question text\\+ original entity seed};
+\node[special,text width=4.0cm] (p) at (0,-2.2) {Mask entity;\\predict directed plan};
+\node[draw=ink,fill=pale,diamond,aspect=2.2,text width=2.6cm,align=center,font={\small\setstretch{1.1}\selectfont},inner xsep=9pt,inner ysep=9pt] (gate) at (0,-4.9) {Plan score\\$\ge 0.55$?};
+\draw[flow] (q)--(p);\draw[flow] (p)--(gate);
+\node[special,text width=4.0cm] (exec) at (-3.5,-7.5) {Execute directed plan\\with witnesses};
+\node[optional,text width=4.0cm] (fallback) at (3.5,-7.5) {Bounded graph search\\or symbolic abstention};
+\draw[flow] (gate.west)-|node[near start,above=2mm,edge label]{yes}(exec);
+\draw[flow] (gate.east)-|node[near start,above=2mm,edge label]{no}(fallback);
+\node[block,text width=4.0cm] (ctx) at (-3.5,-9.75) {Render witness paths\\within context limit};
+\draw[flow] (exec)--(ctx);
+\node[special,text width=4.0cm] (ans) at (-3.5,-12) {Serialize supported\\endpoint answer set};
+\draw[flow] (ctx)--(ans);
+\node[annotation,text width=4.4cm] at (3.5,-10.1) {\textbf{Scope control}\\[4pt]All indexed facts, or\\selected-capsule edges only.\\[8pt]Gold labels do not enter\\the query pipeline.};
+\end{tikzpicture}

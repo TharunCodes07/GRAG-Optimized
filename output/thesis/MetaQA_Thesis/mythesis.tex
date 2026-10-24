@@ -1,0 +1,104 @@
+% Adapted from the supplied Amrita AIE thesis template.
+\documentclass[a4paper,12pt,oneside]{report}
+\usepackage[margin=0.8in,headheight=16pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb,amsthm,graphicx}
+\usepackage{setspace,booktabs,array,tabularx,multirow}
+\usepackage{fancyhdr,titlesec,caption,float}
+\usepackage[section]{placeins}
+\usepackage{algorithm,algpseudocode}
+\usepackage{tikz,pgfplots}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,shapes.geometric}
+\pgfplotsset{compat=1.18}
+\usepackage{xcolor,cite,microtype}
+\usepackage[hidelinks,unicode]{hyperref}
+\usepackage[nameinlink,noabbrev]{cleveref}
+\input{metadata}
+\definecolor{ink}{HTML}{243B53}
+\definecolor{teal}{HTML}{187F87}
+\definecolor{amber}{HTML}{B66B2F}
+\definecolor{pale}{HTML}{F0F5F8}
+\definecolor{softteal}{HTML}{EAF5F3}
+\definecolor{softamber}{HTML}{FBF1E7}
+\onehalfspacing
+\setlength{\parindent}{1.3em}
+\setlength{\parskip}{3pt}
+\setlength{\emergencystretch}{3em}
+\setcounter{tocdepth}{1}
+\setcounter{secnumdepth}{2}
+\renewcommand{\arraystretch}{1.2}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\captionsetup{font=small,labelfont=bf,labelsep=period,skip=9pt}
+\titleformat{\chapter}[display]{\normalfont\bfseries\raggedright}{\large\MakeUppercase{\chaptertitlename}\ \thechapter}{8pt}{\LARGE\hyphenpenalty=10000\relax}
+\titlespacing*{\chapter}{0pt}{0pt}{22pt}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\nouppercase{\leftmark}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\chaptermark}[1]{\markboth{\thechapter.\ #1}{}}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\thepage}\renewcommand{\headrulewidth}{0pt}}
+\tikzset{
+ block/.style={draw=ink!65,fill=pale,rounded corners=2pt,minimum height=1.6cm,text width=4cm,align=center,font={\small\setstretch{1.1}\selectfont\hyphenpenalty=10000\relax},inner xsep=9pt,inner ysep=9pt,outer sep=0.5pt},
+ special/.style={block,draw=teal,fill=softteal},
+ optional/.style={block,draw=amber,fill=softamber},
+ flow/.style={-{Latex[length=2.5mm]},draw=ink!80,line width=0.8pt},
+ fact/.style={-{Latex[length=2mm]},draw=ink,line width=0.9pt},
+ portal/.style={fact,draw=amber,dashed},
+ entity/.style={circle,draw=ink,fill=white,minimum size=8mm,inner sep=1pt,font=\small},
+ annotation/.style={font={\footnotesize\setstretch{1.1}\selectfont},align=center,text=ink,inner sep=4pt},
+ edge label/.style={font={\scriptsize\setstretch{1.1}\selectfont},text=ink,fill=white,inner xsep=3pt,inner ysep=2pt},
+ container/.style={draw=ink!35,rounded corners=3pt,inner sep=12pt,dashed}
+}
+\pgfplotsset{
+ thesisaxis/.style={width=0.92\textwidth,height=6.5cm,axis line style={ink!55},tick label style={font=\small},label style={font=\small},legend cell align=left,legend style={font=\small,draw=none,fill=none,inner sep=4pt,/tikz/column sep=8pt,/tikz/row sep=3pt},ymajorgrids,grid style={gray!15},axis on top}
+}
+\newtheorem{proposition}{Proposition}[chapter]
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\graphicspath{{images/}}
+\hypersetup{pdftitle={\ThesisTitle},pdfauthor={Dhruv A P; Renny Harlin D; Suganth K; Tharunkumar S},pdfsubject={MetaQA thesis: graph capsules, relation planning, and multi-hop question answering}}
+\makeatletter
+\providecommand{\theHALG@line}{}
+\renewcommand{\theHALG@line}{\thealgorithm.\arabic{ALG@line}}
+\makeatother
+\begin{document}
+\input{frontmatter}
+\clearpage
+\pagenumbering{arabic}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\nouppercase{\leftmark}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\chapter{Introduction}\label{ch:intro}
+\input{chapters/introduction}
+\chapter{Literature Review}\label{ch:literature}
+\input{chapters/chapter2}
+\chapter{Problem Formulation and System Design}\label{ch:design}
+\input{chapters/chapter3}
+\chapter{Connected Graph Capsule Construction}\label{ch:capsules}
+\input{chapters/chapter4}
+\chapter{Relation Planning and Query Execution}\label{ch:query}
+\input{chapters/chapter5}
+\chapter{Implementation and Experimental Protocol}\label{ch:protocol}
+\input{chapters/chapter6}
+\chapter{MetaQA Results and Discussion}\label{ch:results}
+\input{chapters/chapter7}
+\chapter{Conclusion and Future Work}\label{ch:conclusion}
+\input{chapters/conclusion}
+\appendix
+\chapter{Experimental Configuration}\label{app:config}
+\input{chapters/appendix}
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{References}
+\renewcommand{\bibname}{References}
+\bibliographystyle{ieeetr}
+\bibliography{mybib}
+\end{document}
