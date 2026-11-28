@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><style>
+:root{font-family:var(--font-sans);color:var(--foreground)}
+body{margin:0}h3{font-size:16px;margin:0 0 8px}p{font-size:13px;color:var(--muted-foreground);line-height:1.5;margin:8px 0}
+.chart{height:210px;display:flex;gap:14px;align-items:flex-end;border-bottom:1px solid var(--border);padding-top:15px}
+.col{flex:1;text-align:center;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;font-size:12px}.bar{width:55%;min-width:30px;background:var(--chart-1);border-radius:var(--radius) var(--radius) 0 0}.tuned{background:var(--chart-2)}.cheap{background:var(--chart-3)}.label{height:32px}
+</style>
+<h3>Natural-question development gate · 60 MetaQA questions</h3>
+<p>Symbolic answer-set F1 (%) after path selection and full-KB execution. No generator or capsule comparison.</p>
+<div class="chart" role="img" aria-label="F1: pretrained Laya 22.81%, tuned Laya 22.81%, lexical 45.34%, existing MetaQA planner 97.94%">
+<div class="col"><b>22.81%</b><div class="bar" style="height:36px"></div><div class="label">Pretrained<br>Laya</div></div>
+<div class="col"><b>22.81%</b><div class="bar tuned" style="height:36px"></div><div class="label">Head-tuned<br>Laya</div></div>
+<div class="col"><b>45.34%</b><div class="bar" style="height:72px"></div><div class="label">Lexical<br>selector</div></div>
+<div class="col"><b>97.94%</b><div class="bar cheap" style="height:156px"></div><div class="label">Existing<br>MetaQA planner</div></div>
+</div>
+<p>Mean selection + execution: head-tuned Laya <b>94.60 ms</b>; existing planner <b>0.225 ms</b>. The existing planner is ontology-specific. These are development diagnostics, not corrected-baseline retention. Verdict: <b>BACK-OFF</b> for this bounded head-only run.</p>
