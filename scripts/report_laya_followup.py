@@ -90,6 +90,14 @@ def main():
         'Elapsed GPU/model time and CPU counters are work proxies, not FLOPs or energy.',
         'Temperature is fitted on TRAIN-held-out validation also used for model selection; calibration quality there is optimistic.',
         'Explicit none option is supervised; the unused action/escalation head is not trained or treated as a calibrated router.']
+    from report_laya_document_transfer import collect
+    transfer=collect()
+    if all(n in transfer for n in ('2wiki','multihop_rag')):
+        result['document_transfer']=transfer
+        result['claim_boundaries'][1]='Real 2Wiki and MultiHop-RAG QA uses a distinct zero-shot source-bundle role of the frozen MetaQA-path-trained checkpoint; it does not establish trained semantic document planning.'
+        if 'verdict' in result:
+            result['verdict']['complete_objective']='NOT ESTABLISHED: both document datasets miss sampled quality targets; MetaQA baseline EM is zero and its EM retention remains undefined.'
+            result['verdict']['document_transfer']='BACK-OFF from a general document default: both frozen source-selection conditions miss 80% relative EM/F1 on both real document datasets. This is a distinct zero-shot role, not trained document path planning.'
     # Keep compact raw numbers and complete learning curves for review.
     (ROOT/'docs/laya_followup_metrics.json').write_text(json.dumps(result,indent=2),encoding='utf8')
     import matplotlib

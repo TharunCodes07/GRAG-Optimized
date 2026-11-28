@@ -1,10 +1,12 @@
 # Laya training and quantization follow-up
 
-**Verdict: PURSUE the trained selector as an opt-in native-graph experiment; BACK-OFF from a generic capsule-constrained production default. The complete objective is unresolved.**
+**Verdict: PURSUE the trained selector only as an opt-in native-graph experiment; BACK-OFF from a generic document/capsule production default. The complete objective is not established across datasets.**
 
 Better supervision and reader adapters changed the result substantially: natural-development symbolic F1 rose from **21.2% to 87.6%**, and unseen-template choice accuracy reached **93.0%**. This supersedes any broad reading of the initial two-epoch no-go. It does not establish general cross-domain QA.
 
-The fresh matched LLM gate completed **18 questions x five conditions = 90 measured answers**. Both Laya conditions exceeded 80% relative baseline F1 and used less total time and lower measured CPU/model-time proxies at the point estimates. However, every sampled baseline EM was zero, so **relative EM retention is undefined**. All 30 three-hop condition/query rows were below the low-RAM threshold; their timing is resource-limited. Capsules did not consistently help: restricting the same planner lost substantial two-/three-hop quality.
+The fresh MetaQA matched LLM gate completed **18 questions x five conditions = 90 measured answers**. Both Laya conditions exceeded 80% relative baseline F1 and used less total time and lower measured CPU/model-time proxies at the point estimates. However, every sampled baseline EM was zero, so **relative EM retention is undefined**. All 30 three-hop condition/query rows were below the low-RAM threshold; their timing is resource-limited. Capsules did not consistently help: restricting the same planner lost substantial two-/three-hop quality.
+
+At the user's request, a further **20 fresh questions each on real 2Wiki and MultiHop-RAG, six conditions each**, completed the three-dataset-family evaluation. The frozen checkpoint was tested in a separate zero-shot source-bundle role because document graphs lack typed movie-style predicates. Neither Laya document condition retained 80% of baseline EM/F1. Full+Laya token F1 was **16.5% vs 25.2% baseline on 2Wiki**, and **13.0% vs 55.1% on MultiHop-RAG**; capsule-source Laya scored **9.8% / 29.0%**. See the [document transfer report](laya_document_transfer_report.md) for all controls, total times, candidate ceilings and memory limits. These are small held-out samples, not exhaustive evaluations of every dataset question.
 
 Integer quantization was stopped at the user's request after its measured pretrained slowdown. No trained INT8 result or general quantization no-go is claimed. Production defaults and the previous checkpoint remain unchanged.
 
@@ -166,9 +168,9 @@ Most overall savings came from smaller evidence and output, rather than cheaper 
 
 The two broad training loops took 807.9 + 1,182.0 seconds including epoch validation/checkpointing. Including the preserved diagnostic loops, measured training-loop time was about **48.6 minutes**. Setup, task preparation, cold loads and final full evaluations are additional and not all separately timed. Baseline index preparation took 180.0 s and capsule preparation 47.5 s, using cached historical corpus vectors with zero fresh corpus-embedding calls; these are not full cold embedding costs.
 
-No actual Laya QA ran on real document datasets. The factual 2Wiki TRAIN supplement is training/controlled-walk evidence only, and fictional library/organization fixtures remain diagnostics. A factual relation-extraction/retrieval path for documents is still missing. The model can learn on this laptop; the older two-epoch result cannot rule it out. The current evidence supports continuing the opt-in native selector, while backing off from a general capsule-constrained default and leaving the complete EM/F1/cost objective unresolved.
+Real document QA subsequently ran through the frozen source-bundle transfer gate described above. A trained factual relation-extraction/path-planning interface for documents is still missing; that zero-shot bundle role does not supply one. The factual 2Wiki TRAIN supplement is training/controlled-walk evidence only, and fictional library/organization fixtures remain diagnostics. The model can learn on this laptop; the older two-epoch result cannot rule it out. Current evidence supports the opt-in native selector while backing off from a general document/capsule default. The joint target is unassessable on sampled MetaQA EM and misses document quality at the measured point estimates.
 
-Validation: eight focused functional tests pass, input/source/label/split audits pass, real adapter-merge checks pass, and all new Python scripts compile. All experiment Python jobs exited. Both Ollama models were verified unloaded; the owned server PID/path/start time were verified before stopping it, and its hidden console also exited. No unrelated app was stopped, no PR was created and no large artifact was pushed.
+Validation: eleven focused functional tests pass, input/source/label/split audits pass, real adapter-merge checks pass, and all new Python scripts compile. All experiment Python jobs exited. Both Ollama models were verified unloaded; the native gate's owned server PID/path/start time were verified before stopping it, and its hidden console also exited. The document gate reused a different idle existing server and left it running without loaded models. No unrelated app was stopped, no PR was created and no large artifact was pushed.
 
 ## Reproduction and artifacts
 
@@ -187,6 +189,9 @@ From this checkout, run jobs sequentially:
 & .venv-laya/Scripts/python.exe scripts/laya_followup.py --stage controls
 & .venv-laya/Scripts/python.exe scripts/audit_laya_followup_data.py
 & .venv-laya/Scripts/python.exe scripts/laya_followup_qa.py
+& .venv-laya/Scripts/python.exe scripts/laya_document_transfer.py --dataset 2wiki --questions 20 --wiki-rows 512
+& .venv-laya/Scripts/python.exe scripts/laya_document_transfer.py --dataset multihop_rag --questions 20
+& .venv-laya/Scripts/python.exe scripts/report_laya_document_transfer.py
 & .venv-laya/Scripts/python.exe scripts/report_laya_followup.py
 ```
 
