@@ -4,6 +4,7 @@ import math
 import re
 from collections import deque
 from dataclasses import dataclass
+from urllib.parse import urlparse
 
 from src.adapters.storage.graph_store import GraphEdge, GraphNeighborhood, GraphNode
 from src.adapters.storage.vector_store import VectorSearchResult
@@ -78,12 +79,18 @@ class ProductionEvidenceRanker:
         query_terms = _terms(query)
         rescored: list[VectorSearchResult] = []
         for result in results:
-            document_terms = _terms(result.document.text)
+            # Titles/publications remain meaningful for chunks starting in the
+            # middle of an article. This is shared by baseline and framework.
+            source = str(result.document.metadata.get("url") or result.document.metadata.get("document_id") or "")
+            host = urlparse(source).netloc
+            title = str(result.document.metadata.get("title") or "")
+            document_terms = _terms(f"{title} {host} {result.document.text}")
             lexical = _cosine_overlap(query_terms, document_terms)
             dense = max(0.0, min(1.0, (float(result.score) + 1.0) / 2.0))
             entity_exact = float(
                 any(
-                    _terms(str(value)) <= query_terms
+                    bool(entity_terms := _terms(str(value)))
+                    and entity_terms <= query_terms
                     for key, value in result.document.metadata.items()
                     if key in {"subject", "object", "title"} and value
                 )

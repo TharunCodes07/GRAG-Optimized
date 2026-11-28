@@ -72,29 +72,6 @@ def test_capsule_construction_guarantees_every_node_is_covered() -> None:
     assert result.metadata["coverage_capsule_count"] > 0
 
 
-def test_boundary_overlap_uses_stable_id_tie_break() -> None:
-    nodes = [GraphNode(id=value) for value in ("a", "b", "c", "d")]
-    edges = [
-        GraphEdge(id="a-c", source_id="a", target_id="c", type="LINK"),
-        GraphEdge(id="b-d", source_id="b", target_id="d", type="LINK"),
-    ]
-    graph = LocalGraph.from_nodes_edges(nodes, edges)
-    hubs = HubProfile(
-        hub_node_ids=set(),
-        threshold=99.0,
-        degrees={node.id: graph.degree(node.id) for node in nodes},
-    )
-
-    selected = CapsuleBuilder()._boundary_overlap(
-        graph,
-        {"a", "b"},
-        {"a", "b", "c", "d"},
-        hubs,
-    )
-
-    assert selected == {"c"}
-
-
 def test_path_search_reserves_final_evidence_for_each_seed() -> None:
     first = _two_node_capsule("first", "seed_a", "answer_a")
     second = _two_node_capsule("second", "seed_b", "answer_b")

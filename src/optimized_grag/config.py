@@ -43,12 +43,40 @@ class OptimizedGraphRAGConfig:
     snippets_per_capsule: int = 3
     max_source_snippets: int = 24
     max_context_chars: int = 12_000
+    # Semantic pathway. When enabled, capsule summaries, relation labels and
+    # the query are embedded for every graph type (native KBs included), and
+    # cosine similarity is fused additively with the symbolic signals instead
+    # of only breaking ties after exact seed matches.
+    semantic_routing: bool = True
+    capsule_semantic_weight: float = 0.45
+    capsule_entity_weight: float = 0.20
+    capsule_seed_weight: float = 0.20
+    capsule_structural_weight: float = 0.10
+    capsule_proximity_weight: float = 0.10
+    capsule_source_weight: float = 0.05
+    # Exact native-KB seeds already pin the entity, so capsule-summary
+    # similarity (mostly entity names) is a secondary signal on that route.
+    exact_seed_semantic_weight: float = 0.15
+    # Linked seeds are guaranteed a capsule, but only the first few: noisy
+    # capitalised-word seeds must not crowd out semantically relevant capsules.
+    max_reserved_seed_capsules: int = 3
+    # Query/relation-label cosine added to lexical relation overlap during
+    # path search; 1.0 makes the best-matching relation worth one query word.
+    relation_semantic_weight: float = 1.0
+    # Optional dense query/chunk cosine inside capsule snippet ranking. Off by
+    # default: dense hits already enter the context through reciprocal-rank
+    # fusion, and double-counting them lowered MultiHop-RAG supporting-evidence
+    # recall on dev (0.542 at 0.0, 0.516 at 0.1, 0.495 at 0.2).
+    snippet_dense_weight: float = 0.0
+    source_fusion_mode: str = "rrf"
     system_prompt: str = (
         "You answer questions using compact graph capsule evidence. "
         "Use only the supplied evidence and follow the requested answer format."
     )
 
     def __post_init__(self) -> None:
+        if self.source_fusion_mode not in {"rrf", "hybrid_rerank"}:
+            raise ValueError("Unknown source_fusion_mode")
         if self.answer_cardinality not in {"auto", "set"}:
             raise ValueError("answer_cardinality must be auto or set")
         for name in (
@@ -80,3 +108,19 @@ class OptimizedGraphRAGConfig:
             raise ValueError("Unknown retrieval scope")
         if self.answer_mode not in {"auto", "llm", "symbolic"}:
             raise ValueError("Unknown answer mode")
+        for name in (
+            "capsule_semantic_weight",
+            "capsule_entity_weight",
+            "capsule_seed_weight",
+            "capsule_structural_weight",
+            "capsule_proximity_weight",
+            "capsule_source_weight",
+            "exact_seed_semantic_weight",
+            "relation_semantic_weight",
+        ):
+            if getattr(self, name) < 0:
+                raise ValueError(f"{name} must be non-negative")
+        if not 0 <= self.snippet_dense_weight <= 1:
+            raise ValueError("snippet_dense_weight must be between 0 and 1")
+        if self.max_reserved_seed_capsules < 0:
+            raise ValueError("max_reserved_seed_capsules must be non-negative")

@@ -76,10 +76,45 @@ class BoundedLocalPathSearcher:
         confidence: float = 1.0,
         allowed_edge_ids: set[str] | None = None,
     ) -> list[EvidencePath]:
+        """Follow a learned plan and return the paths selected for rendering."""
+        return self.select_plan_paths(
+            self.plan_paths(
+                graph,
+                seeds,
+                plan,
+                confidence=confidence,
+                allowed_edge_ids=allowed_edge_ids,
+            ),
+            seeds,
+            plan,
+        )
+
+    def select_plan_paths(
+        self,
+        paths: list[EvidencePath],
+        seeds: list[str],
+        plan: list[tuple[str, str]],
+    ) -> list[EvidencePath]:
+        return _select_paths_with_seed_coverage(
+            paths, seeds, self.final_paths, max_depth=max(1, len(plan))
+        )
+
+    def plan_paths(
+        self,
+        graph: LocalGraph,
+        seeds: list[str],
+        plan: list[tuple[str, str]],
+        *,
+        confidence: float = 1.0,
+        allowed_edge_ids: set[str] | None = None,
+    ) -> list[EvidencePath]:
         """Follow a learned directed plan through a precomputed relation index.
 
-        Deduplicate intermediate endpoints: one witness per endpoint is enough
-        for answer-set retrieval, avoiding combinatorial path enumeration.
+        Returns one witness path per reachable endpoint (bounded by
+        ``max_candidate_paths`` per seed). Deduplicating intermediate endpoints
+        keeps answer-set retrieval free of combinatorial path enumeration.
+        Unlike :meth:`search_plan` the result is not truncated to
+        ``final_paths``, so symbolic answers keep every endpoint.
         """
         if not plan or len(plan) > self.max_path_length:
             return []
@@ -126,9 +161,7 @@ class BoundedLocalPathSearcher:
                     )
                 )
         self.last_search_mode = "learned_directed_plan"
-        return _select_paths_with_seed_coverage(
-            paths, seeds, self.final_paths, max_depth=len(plan)
-        )
+        return paths
 
     def search(
         self,
@@ -137,9 +170,16 @@ class BoundedLocalPathSearcher:
         seed_node_ids: list[str],
         query_terms: set[str],
         seed_graph: LocalGraph | None = None,
+        relation_semantic: dict[str, float] | None = None,
     ) -> list[EvidencePath]:
+        """Bounded beam search from linked seeds.
+
+        ``relation_semantic`` maps relation type -> weighted query similarity
+        (in query-word units); it is added to lexical relation overlap so that
+        e.g. "who acted in" reaches ``starred_actors`` without a synonym table.
+        """
         relation_query_terms = {_relation_stem(token) for token in query_terms}
-        ranked_neighbors_cache: dict[str, list[tuple[str, GraphEdge]]] = {}
+        ranked_neighbors_cache: dict[tuple, list[tuple[str, GraphEdge]]] = {}
         exact_seeds = [
             node_id
             for node_id in dict.fromkeys(seed_node_ids)
@@ -165,6 +205,7 @@ class BoundedLocalPathSearcher:
                 query_terms=query_terms,
                 relation_query_terms=relation_query_terms,
                 ranked_neighbors_cache=ranked_neighbors_cache,
+                relation_semantic=relation_semantic,
             )
         if not graph.nodes:
             return []
@@ -198,6 +239,7 @@ class BoundedLocalPathSearcher:
                     relation_only_neighbors=(
                         self.last_search_mode == "direct_exact_seed"
                     ),
+                    relation_semantic=relation_semantic,
                 )
             )
 
@@ -237,7 +279,8 @@ class BoundedLocalPathSearcher:
         seed_node_ids: list[str],
         query_terms: set[str],
         relation_query_terms: set[str],
-        ranked_neighbors_cache: dict[str, list[tuple[str, GraphEdge]]],
+        ranked_neighbors_cache: dict[tuple, list[tuple[str, GraphEdge]]],
+        relation_semantic: dict[str, float] | None = None,
     ) -> None:
         """Add a bounded, relation-aware neighborhood around every linked seed."""
         unique_seeds = list(dict.fromkeys(seed_node_ids))
@@ -266,6 +309,7 @@ class BoundedLocalPathSearcher:
                     query_terms,
                     relation_query_terms,
                     ranked_neighbors_cache=ranked_neighbors_cache,
+                    relation_semantic=relation_semantic,
                 )
                 for next_id, edge in neighbors:
                     if discovered >= seed_budget:
@@ -285,8 +329,9 @@ class BoundedLocalPathSearcher:
         relation_query_terms: set[str],
         *,
         max_paths: int,
-        ranked_neighbors_cache: dict[str, list[tuple[str, GraphEdge]]],
+        ranked_neighbors_cache: dict[tuple, list[tuple[str, GraphEdge]]],
         relation_only_neighbors: bool = False,
+        relation_semantic: dict[str, float] | None = None,
     ) -> list[EvidencePath]:
         if max_paths <= 0 or self.max_path_length <= 0:
             return []
@@ -317,6 +362,7 @@ class BoundedLocalPathSearcher:
                     relation_query_terms,
                     ranked_neighbors_cache=ranked_neighbors_cache,
                     relation_only=relation_only_neighbors,
+                    relation_semantic=relation_semantic,
                 )
                 for next_id, edge in ranked_neighbors:
                     if next_id in node_path:
@@ -334,6 +380,7 @@ class BoundedLocalPathSearcher:
                         edge,
                         query_terms,
                         relation_query_terms=relation_query_terms,
+                        relation_semantic=relation_semantic,
                     )
                     score = (
                         0.35 * next_node_overlap
@@ -439,6 +486,7 @@ class BoundedLocalPathSearcher:
         query_terms: set[str],
         *,
         relation_query_terms: set[str] | None = None,
+        relation_semantic: dict[str, float] | None = None,
     ) -> float:
         if not query_terms:
             return 0.0
@@ -446,7 +494,10 @@ class BoundedLocalPathSearcher:
             _relation_stem(token) for token in query_terms
         }
         edge_terms = self._edge_terms(edge)
-        return len(edge_terms & normalized_query_terms) / max(len(query_terms), 1)
+        matches = float(len(edge_terms & normalized_query_terms))
+        if relation_semantic:
+            matches += relation_semantic.get(str(edge.type), 0.0)
+        return matches / max(len(query_terms), 1)
 
     def _edge_terms(self, edge: GraphEdge) -> frozenset[str]:
         relation = str(edge.properties.get("relation") or "")
@@ -472,67 +523,59 @@ class BoundedLocalPathSearcher:
         query_terms: set[str],
         relation_query_terms: set[str],
         *,
-        ranked_neighbors_cache: dict[str, list[tuple[str, GraphEdge]]] | None = None,
+        ranked_neighbors_cache: dict[tuple, list[tuple[str, GraphEdge]]] | None = None,
         relation_only: bool = False,
+        relation_semantic: dict[str, float] | None = None,
     ) -> list[tuple[str, GraphEdge]]:
+        # The cache is per query but shared between the full seed graph and a
+        # merged capsule graph; key by graph so one never serves the other (a
+        # merged graph lacks nodes of the full graph -> KeyError / lost edges).
+        cache_key = (id(graph), node_id, relation_only)
         if ranked_neighbors_cache is not None:
-            cached = ranked_neighbors_cache.get(node_id)
+            cached = ranked_neighbors_cache.get(cache_key)
             if cached is not None:
                 return cached
         neighbors = graph.neighbors(node_id)
-        # Apply the hard fan-out bound before computing node/query overlap and
-        # sorting. Relation-matching edges are the useful pool for multi-hop QA;
-        # deterministic non-matches only fill unused capacity. This prevents a
-        # hub with tens of thousands of edges from dominating one query.
+        relevance_by_relation: dict[tuple[str, str], float] = {}
+
+        def relevance(item: tuple[str, GraphEdge]) -> float:
+            edge = item[1]
+            key = (str(edge.type), str(edge.properties.get("relation") or ""))
+            value = relevance_by_relation.get(key)
+            if value is None:
+                value = self._edge_query_overlap(
+                    edge,
+                    query_terms,
+                    relation_query_terms=relation_query_terms,
+                    relation_semantic=relation_semantic,
+                )
+                relevance_by_relation[key] = value
+            return value
+
+        # Hard fan-out bound before node-overlap scoring: keep the most
+        # query-relevant relations (stable sort, so ties keep graph order).
+        # This stops a hub with tens of thousands of edges dominating a query.
         if len(neighbors) > self.max_seed_neighbors:
-            relation_matches: list[tuple[str, GraphEdge]] = []
-            fallback: list[tuple[str, GraphEdge]] = []
-            for item in neighbors:
-                if (
-                    self._edge_query_overlap(
-                        item[1],
-                        query_terms,
-                        relation_query_terms=relation_query_terms,
-                    )
-                    > 0.0
-                ):
-                    if len(relation_matches) < self.max_seed_neighbors:
-                        relation_matches.append(item)
-                elif len(fallback) < self.max_seed_neighbors:
-                    fallback.append(item)
-            neighbors = [
-                *relation_matches,
-                *fallback[: max(0, self.max_seed_neighbors - len(relation_matches))],
+            neighbors = sorted(neighbors, key=lambda item: -relevance(item))[
+                : self.max_seed_neighbors
             ]
         if relation_only:
             ranked = sorted(
                 neighbors,
-                key=lambda item: (
-                    -self._edge_query_overlap(
-                        item[1],
-                        query_terms,
-                        relation_query_terms=relation_query_terms,
-                    ),
-                    item[0],
-                    item[1].id,
-                ),
+                key=lambda item: (-relevance(item), item[0], item[1].id),
             )[: self.max_seed_neighbors]
         else:
             ranked = sorted(
                 neighbors,
                 key=lambda item: (
-                    -self._edge_query_overlap(
-                        item[1],
-                        query_terms,
-                        relation_query_terms=relation_query_terms,
-                    ),
+                    -relevance(item),
                     -self._node_query_overlap(graph.nodes[item[0]], query_terms),
                     item[0],
                     item[1].id,
                 ),
             )[: self.max_seed_neighbors]
         if ranked_neighbors_cache is not None:
-            ranked_neighbors_cache[node_id] = ranked
+            ranked_neighbors_cache[cache_key] = ranked
         return ranked
 
 
@@ -604,11 +647,13 @@ def _select_paths_with_seed_coverage(
             signatures.add(signature)
             already_selected += 1
     for path in paths:
+        # Check before appending: the depth quotas above can already fill the
+        # limit, and appending first returned limit + 1 paths.
+        if len(selected) >= limit:
+            break
         signature = tuple(edge.id for edge in path.edges)
         if signature in signatures:
             continue
         selected.append(path)
         signatures.add(signature)
-        if len(selected) >= limit:
-            break
     return selected

@@ -6,6 +6,9 @@ from itertools import combinations
 
 from src.optimized_grag.partitioning.types import GraphCapsule
 
+_MAX_MEMBERSHIPS_PER_NODE = 8
+_MAX_PORTAL_ENDPOINTS = 4
+
 
 @dataclass(slots=True)
 class CapsuleSupergraph:
@@ -23,29 +26,51 @@ def build_capsule_supergraph(
 ) -> CapsuleSupergraph:
     """Build only real capsule links via inverted membership indexes.
 
-    This preserves the old overlap score while avoiding an O(capsules^2) scan,
-    which became prohibitive after enforcing complete node coverage.
+    With ``graph``: two capsules are linked by every node they share and by
+    every portal fact (an edge contained in no capsule) joining them. Node
+    memberships are capped per node so a hub that sits in hundreds of
+    capsules cannot create a quadratic number of links. Without ``graph``
+    the legacy shared-node/shared-source overlap score is used.
     """
     if graph is not None:
-        owners = {}
-        covered_edges = set()
+        capsules_by_node: dict[str, list[GraphCapsule]] = defaultdict(list)
+        covered_edges: set[str] = set()
         for capsule in sorted(capsules, key=lambda c: c.id):
             for node in capsule.node_ids:
-                owners.setdefault(node, capsule.id)
+                capsules_by_node[node].append(capsule)
             covered_edges.update(capsule.edge_ids)
-        adjacency = defaultdict(dict)
-        # One canonical owner per node bounds supergraph construction by E.
-        # Every unrepresented fact remains in the portal index, including
-        # intra-region facts omitted by capsule budgets.
-        for edge in graph.edges.values():
-            left, right = owners[edge.source_id], owners[edge.target_id]
-            if left != right:
-                adjacency[left][right] = adjacency[left].get(right, 0.0) + 1.0
-                adjacency[right][left] = adjacency[right].get(left, 0.0) + 1.0
+        # Smallest (most specific) capsules first; ID keeps it deterministic.
+        members: dict[str, list[str]] = {
+            node: [
+                capsule.id
+                for capsule in sorted(
+                    owners, key=lambda c: (len(c.node_ids), c.id)
+                )[:_MAX_MEMBERSHIPS_PER_NODE]
+            ]
+            for node, owners in capsules_by_node.items()
+        }
+        pair_scores: dict[tuple[str, str], float] = defaultdict(float)
+        for capsule_ids in members.values():
+            for left_id, right_id in combinations(sorted(capsule_ids), 2):
+                pair_scores[(left_id, right_id)] += 1.0
+        portal_edge_ids = set(graph.edges) - covered_edges
+        for edge_id in sorted(portal_edge_ids):
+            edge = graph.edges[edge_id]
+            left_ids = members.get(edge.source_id, [])[:_MAX_PORTAL_ENDPOINTS]
+            right_ids = members.get(edge.target_id, [])[:_MAX_PORTAL_ENDPOINTS]
+            for left_id in left_ids:
+                for right_id in right_ids:
+                    if left_id != right_id:
+                        key = (min(left_id, right_id), max(left_id, right_id))
+                        pair_scores[key] += 1.0
+        adjacency: dict[str, dict[str, float]] = defaultdict(dict)
+        for (left_id, right_id), score in sorted(pair_scores.items()):
+            adjacency[left_id][right_id] = score
+            adjacency[right_id][left_id] = score
         return CapsuleSupergraph(
             adjacency=dict(adjacency),
-            portal_edge_ids=set(graph.edges) - covered_edges,
-            node_owner=owners,
+            portal_edge_ids=portal_edge_ids,
+            node_owner={node: ids[0] for node, ids in members.items() if ids},
         )
     capsules_by_node: dict[str, list[str]] = defaultdict(list)
     capsules_by_source: dict[str, list[str]] = defaultdict(list)

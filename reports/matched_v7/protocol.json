@@ -1,0 +1,78 @@
+{
+  "created_utc": "2026-11-27T13:47:37.066588+00:00",
+  "arguments": {
+    "datasets": [
+      "metaqa",
+      "multihop_rag"
+    ],
+    "questions": 200,
+    "document_questions": 100,
+    "generation_questions": 50,
+    "phase": "all",
+    "embedding_model": "nomic-embed-text",
+    "llm_model": "qwen2:1.5b",
+    "ollama_url": "http://127.0.0.1:11434",
+    "read_only_embedding_cache": "D:\\Coding\\S7\\Final - yr - multi sub\\artifacts\\cache\\embeddings.sqlite3",
+    "output": "reports/matched_v7"
+  },
+  "source_fingerprint": "5ba87b9c31270aedda84c645a538b1f9a1a65557d6dc4aac0b279dbf5768bea1",
+  "benchmark_sha256": "acc92e0051e8cef10c85b6991577787ed052e17bf9a24dc5741b3dff065cd39b",
+  "model_digests": {
+    "nomic-embed-text:latest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+    "qwen2:1.5b": "f6daf2b25194025ae2d5288f2afd041997ce48116807a3b612c1a96b09bec03a"
+  },
+  "torch_version": "2.9.1+cu128",
+  "gpu": "NVIDIA GeForce RTX 4050 Laptop GPU",
+  "embedding_model": "nomic-embed-text",
+  "llm_model": "qwen2:1.5b",
+  "embedding_namespace": "local:nomic-embed-text:mean_pooling_task_prefix_v2",
+  "query_cache": false,
+  "context_budget_chars": 12000,
+  "llm_options": {
+    "num_gpu": 999,
+    "num_ctx": 8192,
+    "seed": 42,
+    "temperature": 0,
+    "num_predict": 512
+  },
+  "qa_prompt_version": "cardinality_json_v2",
+  "seed": 42,
+  "baseline": "repository dense-plus-graph GraphRAG; not Microsoft community-summary GraphRAG",
+  "structural_artifact": null,
+  "semantic_routing": true,
+  "planner_artifact_fingerprint": "9808d74c11e92defa2b0f5ff53c61665b8ddef023a316432ecae5788f9d39f81",
+  "selection": "complete-split proportional question-type stratification; fixed seed; labels used only for sampling and scoring",
+  "baseline_audit_fixes": [
+    "retain edges within the selected node budget",
+    "missing display-name fallback",
+    "no exact-entity bonus for stopword-only names"
+  ],
+  "cpu_threadpools": [
+    {
+      "user_api": "blas",
+      "internal_api": "openblas",
+      "num_threads": 4,
+      "prefix": "libscipy_openblas",
+      "filepath": "C:\\Users\\tharu\\miniconda3\\envs\\torch-gpu\\Lib\\site-packages\\numpy.libs\\libscipy_openblas64_-4e39871015dc1470c682dc512497ee22.dll",
+      "version": "0.3.34.237.2",
+      "threading_layer": "pthreads",
+      "architecture": "Haswell"
+    },
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 4,
+      "prefix": "libiomp",
+      "filepath": "C:\\Users\\tharu\\miniconda3\\envs\\torch-gpu\\Lib\\site-packages\\torch\\lib\\libiomp5md.dll",
+      "version": null
+    },
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 1,
+      "prefix": "libiomp",
+      "filepath": "C:\\Users\\tharu\\miniconda3\\envs\\torch-gpu\\Lib\\site-packages\\torch\\lib\\libiompstubs5md.dll",
+      "version": null
+    }
+  ]
+}

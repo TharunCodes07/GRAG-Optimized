@@ -101,7 +101,8 @@ def main() -> None:
         }
     )
     vector_index_cache = Path(args.vector_index_cache) / vector_index_key
-    embedding.embed_texts([sample.question for sample in samples])
+    # Warm with the same "search_query:" task prefix the retrievers use.
+    embedding.embed_queries([sample.question for sample in samples])
 
     systems = (
         ["normal_grag", "optimized_grag"]

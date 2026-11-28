@@ -70,7 +70,7 @@ class InMemoryGraphStore(GraphStore):
         collected_edges: dict[str, GraphEdge] = {}
         queue: deque[tuple[str, int]] = deque((node_id, 0) for node_id in seed_ids)
 
-        while queue and len(visited_nodes) < limit:
+        while queue:
             current_id, current_depth = queue.popleft()
             if current_depth >= depth:
                 continue
@@ -80,14 +80,17 @@ class InMemoryGraphStore(GraphStore):
                 if normalized_types and edge.type not in normalized_types:
                     continue
 
-                collected_edges[edge.id] = edge
                 next_id = edge.target_id if edge.source_id == current_id else edge.source_id
+                # The budget limits nodes, not facts among retained nodes. Keep
+                # scanning the bounded frontier after it fills, otherwise later
+                # seed-to-seed and closing path edges silently disappear.
                 if next_id not in visited_nodes:
+                    if len(visited_nodes) >= limit:
+                        continue
                     visited_nodes.add(next_id)
                     ordered_node_ids.append(next_id)
                     queue.append((next_id, current_depth + 1))
-                    if len(visited_nodes) >= limit:
-                        break
+                collected_edges[edge.id] = edge
 
         # Preserve deterministic BFS discovery order. Context construction then
         # renders seeds/direct neighbors before deeper nodes, instead of relying

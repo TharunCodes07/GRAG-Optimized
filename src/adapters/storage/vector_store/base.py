@@ -57,6 +57,30 @@ class VectorStore(ABC):
     ) -> list[VectorSearchResult]:
         raise NotImplementedError
 
+    def score_ids(
+        self, query_vector: list[float], document_ids: Iterable[str]
+    ) -> dict[str, float]:
+        """Cosine similarity between the query and specific stored documents.
+
+        Missing IDs are omitted. Stores with an in-memory matrix override this.
+        """
+        import math
+
+        query_norm = math.sqrt(sum(value * value for value in query_vector))
+        if not query_vector or query_norm == 0.0:
+            return {}
+        scores: dict[str, float] = {}
+        for document_id in dict.fromkeys(str(value) for value in document_ids):
+            document = self.get(document_id)
+            if document is None or not document.vector:
+                continue
+            length = min(len(document.vector), len(query_vector))
+            dot = sum(document.vector[i] * query_vector[i] for i in range(length))
+            norm = math.sqrt(sum(value * value for value in document.vector[:length]))
+            if norm:
+                scores[document_id] = dot / (norm * query_norm)
+        return scores
+
     @abstractmethod
     def get(self, document_id: str) -> Optional[VectorDocument]:
         raise NotImplementedError

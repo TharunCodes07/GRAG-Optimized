@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src.adapters.datasets import get_dataset_adapter
 from src.optimized_grag.config import OptimizedGraphRAGConfig
+from src.optimized_grag.graph import LocalGraph
 from src.optimized_grag.graph_construction import build_training_graph
 from src.optimized_grag.partitioning import CapsuleConstructionPipeline
 from src.optimized_grag.models import capsule_fingerprint
@@ -36,7 +37,15 @@ def main():
     parser.add_argument(
         "--dataset", choices=["metaqa", "multihop_rag", "2wiki"], default="metaqa"
     )
-    parser.add_argument("--epochs", type=int, default=30)
+    # One epoch is one full-batch optimiser step; 30 steps left the randomly
+    # initialised node embeddings essentially untrained (best epoch == last).
+    parser.add_argument("--epochs", type=int, default=400)
+    parser.add_argument(
+        "--negative-refresh",
+        type=int,
+        default=5,
+        help="Resample training negatives every N epochs (sampling is CPU-bound).",
+    )
     parser.add_argument("--output", default=None)
     parser.add_argument(
         "--anchor-strategy",
@@ -62,13 +71,35 @@ def main():
     bundle = get_dataset_adapter(args.dataset, **options["adapter_kwargs"]).load(
         limit_documents=options["limit_documents"], limit_eval_samples=1
     )
-    graph, graph_report = build_training_graph(bundle, options)
-    config = OptimizedGraphRAGConfig(
-        max_capsule_nodes=250,
-        max_capsule_edges=900,
-        anchor_strategy=args.anchor_strategy,
-        betweenness_samples=args.betweenness_samples,
-    )
+    if args.dataset == "metaqa":
+        # Exactly the runtime native graph (OptimizedGraphRAG.index_dataset_bundle
+        # with include_documents=False) and the runtime MetaQA capsule config,
+        # so the exported capsule fingerprint can bind at query time.
+        from dataclasses import replace
+
+        from scripts.run_grag_evaluation import DATASETS
+
+        graph = LocalGraph()
+        graph.add_nodes(list(bundle.graph_nodes))
+        graph.add_edges(list(bundle.graph_edges))
+        graph_report = {
+            "source": "native_kb",
+            "nodes": len(graph.nodes),
+            "edges": len(graph.edges),
+        }
+        config = replace(
+            DATASETS["metaqa_1hop"]["optimized_config"],
+            anchor_strategy=args.anchor_strategy,
+            betweenness_samples=args.betweenness_samples,
+        )
+    else:
+        graph, graph_report = build_training_graph(bundle, options)
+        config = OptimizedGraphRAGConfig(
+            max_capsule_nodes=250,
+            max_capsule_edges=900,
+            anchor_strategy=args.anchor_strategy,
+            betweenness_samples=args.betweenness_samples,
+        )
     options["capsule_config"] = {
         k: getattr(config, k)
         for k in [
@@ -111,13 +142,15 @@ def main():
     history = []
     best = float("inf")
     best_state = None
+    negatives = None
     for epoch in range(1, args.epochs + 1):
         model.train()
         optimizer.zero_grad(set_to_none=True)
         embeddings = model.encode(message_index, message_type)
-        negatives = torch.tensor(
-            sampler.training_targets(train, 42 + epoch), device=device
-        )
+        if negatives is None or (epoch - 1) % max(1, args.negative_refresh) == 0:
+            negatives = torch.tensor(
+                sampler.training_targets(train, 42 + epoch), device=device
+            )
         loss = graph_loss(model, embeddings, train_rows, negatives)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1)
@@ -128,7 +161,8 @@ def main():
             val_loss = float(graph_loss(model, embeddings, val_rows, val_neg))
         row = {"epoch": epoch, "train_loss": float(loss.detach()), "val_loss": val_loss}
         history.append(row)
-        print(json.dumps(row), flush=True)
+        if epoch == 1 or epoch % 20 == 0 or epoch == args.epochs:
+            print(json.dumps(row), flush=True)
         if val_loss < best:
             best = val_loss
             best_state = {
@@ -146,7 +180,7 @@ def main():
             axis=0
         )
         vectors.append(vector / max(float(np.linalg.norm(vector)), 1e-12))
-    output = Path(args.output or f"artifacts/rgcn/{args.dataset}_corrected_v6")
+    output = Path(args.output or f"artifacts/rgcn/{args.dataset}_corrected_v7")
     output.mkdir(parents=True, exist_ok=True)
     edges = sorted(graph.edges.values(), key=lambda e: e.id)
     np.savez_compressed(
@@ -167,7 +201,7 @@ def main():
     )
     torch.save(best_state, output / "capsule_rgcn.pt")
     metadata = {
-        "training_schema_version": 6,
+        "training_schema_version": 7,
         "dataset": options,
         "node_ids": node_ids,
         "relation_types": relations,

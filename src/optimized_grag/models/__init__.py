@@ -1,6 +1,5 @@
 from src.optimized_grag.models.structural import (
     FeatureStructuralEncoder,
-    FoldedQueryProjector,
     StructuralEncoder,
     TrainedStructuralEncoder,
     capsule_fingerprint,
@@ -15,7 +14,6 @@ from src.optimized_grag.models.projection_supervision import (
 
 __all__ = [
     "FeatureStructuralEncoder",
-    "FoldedQueryProjector",
     "StructuralEncoder",
     "TrainedStructuralEncoder",
     "capsule_fingerprint",

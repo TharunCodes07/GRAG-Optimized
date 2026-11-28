@@ -1,0 +1,21 @@
+{
+  "python": "3.12.16 | packaged by Anaconda, Inc. | (main, Oct 26 2026, 20:13:05) [MSC v.1942 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "packages_after_report_export_setup": {
+    "torch": "2.9.1+cu128",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "datasets": "4.1.1",
+    "psutil": "7.2.2",
+    "threadpoolctl": "3.8.0",
+    "reportlab": "4.5.1",
+    "pypdf": "7.2.0",
+    "pillow": "12.3.0",
+    "pytest": "9.2.0"
+  },
+  "ollama": {
+    "version": "0.40.14"
+  },
+  "available_ram_mib_after_models_unloaded": 9266.9296875,
+  "benchmark_python_processes": []
+}

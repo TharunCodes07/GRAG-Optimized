@@ -211,9 +211,10 @@ class GraphUpdateManager:
                 capsules=result.capsules,
                 embedding_adapter=self.embedding_adapter,
                 supergraph=result.supergraph,
-                semantic_routing=any(
-                    "Chunk" in n.labels for n in self.local_graph.nodes.values()
+                semantic_routing=bool(
+                    getattr(self.capsule_pipeline.config, "semantic_routing", False)
                 )
+                or any("Chunk" in n.labels for n in self.local_graph.nodes.values())
                 or not self.capsule_pipeline.config.exact_seed_capsule_routing,
             )
 

@@ -150,6 +150,31 @@ class NumpyVectorStore(VectorStore):
             for position, score in ranked
         ]
 
+    def score_ids(
+        self, query_vector: list[float], document_ids: Iterable[str]
+    ) -> dict[str, float]:
+        positions: list[int] = []
+        ids: list[str] = []
+        for document_id in dict.fromkeys(str(value) for value in document_ids):
+            position = self._positions.get(document_id)
+            if position is not None:
+                positions.append(position)
+                ids.append(document_id)
+        if not positions:
+            return {}
+        query = np.asarray(query_vector, dtype=np.float32)
+        if query.ndim != 1 or query.size == 0:
+            return {}
+        self._validate_dimension(int(query.shape[0]))
+        norm = float(np.linalg.norm(query))
+        if norm == 0.0:
+            return {}
+        # Rows are L2-normalised on upsert, so a dot product is the cosine.
+        scores = self._materialize()[np.asarray(positions, dtype=np.int64)] @ (
+            query / norm
+        )
+        return {document_id: float(score) for document_id, score in zip(ids, scores)}
+
     def get(self, document_id: str) -> Optional[VectorDocument]:
         position = self._positions.get(str(document_id))
         if position is None:

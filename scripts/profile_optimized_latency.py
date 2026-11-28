@@ -67,7 +67,8 @@ def main() -> None:
         embedding_adapter=embedding,
         llm=llm,
     )
-    embedding.embed_texts([sample.question for sample in samples])
+    # Warm with the same "search_query:" task prefix the retrievers use.
+    embedding.embed_queries([sample.question for sample in samples])
     index_started = time.perf_counter()
     _index_pipeline(pipeline, bundle, dataset)
     index_seconds = time.perf_counter() - index_started

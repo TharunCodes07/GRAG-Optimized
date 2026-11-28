@@ -13,3 +13,9 @@ pytest>=8.2.0
 
 # Lightweight learned relation planner (NumPy-only inference).
 scikit-learn>=1.4.0
+
+# Fixed CPU thread budget for matched latency measurements.
+threadpoolctl>=3.1.0
+
+# Host CPU accounting for the sequential framework benchmark.
+psutil>=5.9.0

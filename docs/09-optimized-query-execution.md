@@ -16,13 +16,16 @@ Before queries:
 7. garbage collection is run so a later generation-2 collection is less likely
    to cause a latency spike.
 
-The optimized runtime currently does not query its `vector_store` during
-`retrieve`. Source snippets come from text-bearing nodes inside selected
-capsules. The store exists for interface parity and graph updates.
+For document graphs, `retrieve` queries the `vector_store` twice: a dense
+top-k search whose chunks are fused with capsule snippets by reciprocal rank,
+and, when `snippet_dense_weight > 0` (off by default; double-counting dense
+evidence lowered supporting recall), `score_ids` for a dense score per capsule
+source chunk. Native KB queries do not touch the vector store.
 
 ## 9.2 Query preparation
 
-The unchanged question is embedded.
+The unchanged question is embedded (`search_query:` prefix) whenever
+`semantic_routing` is on, which is the default for native KBs as well.
 
 The question is also wrapped in:
 
@@ -58,139 +61,98 @@ node ID -> capsule positions containing it
 region ID -> capsule positions
 capsule ID -> position
 capsule supergraph adjacency
+capsule summary embedding matrix (semantic pathway)
 ```
 
-### Step A: find seed-containing capsules
+### Signals
 
-Build `position -> matched seeds`. If no positions match, return `[]`. In the
-main pipeline this can occur if local graph and capsule index are inconsistent.
+With `semantic_routing=True` (default) the question is embedded even for the
+native KB, and each capsule gets a semantic score: query/summary cosine,
+rescaled per query against the median (below-median capsules -> 0, best
+capsule -> 1). Raw nomic cosines sit in a narrow 0.4-0.7 band, so without
+rescaling they could not compete with [0, 1] symbolic signals.
 
-Seed positions sort by:
+Priority of a capsule (weights from the config, renormalised over the signals
+that are available):
 
-1. more matched seeds;
-2. smaller capsule node count;
-3. capsule ID.
+```text
+w_semantic * semantic
++ w_seed * (matched seeds / unique seeds)
++ w_proximity * (supergraph link weight / strongest link of the parent)
++ w_source * source breadth
++ w_structural * R-GCN similarity to the seed capsules (only when bound)
+```
 
-The sort key uses negatives/ascending ordering, so compact multi-seed capsules
-are preferred.
+### Step A: reserve coverage
 
-### Step B: reserve coverage
+Seed-containing capsules sort by priority, then smaller size, then ID. For each
+unique seed in input order the best unused capsule containing it is selected.
 
-For each unique seed in input order, select the first unused containing
-capsule. Then add remaining seed capsules until limit.
+### Step B: best-first fill
 
-### Step C: supergraph best-first fill
+Remaining seed capsules and the supergraph neighbours of every selected capsule
+share one heap ordered by priority. Popping a capsule pushes its neighbours.
+Seed capsules are therefore no longer appended wholesale before any neighbour:
+a hub seed in hundreds of capsules only contributes the semantically relevant
+ones.
 
-If slots remain:
+### Step C: disconnected fallbacks
 
-- push neighbors of selected capsules into a heap;
-- priority is larger overlap weight because stored key is negative weight;
-- tie by neighbor ID;
-- skip missing, already selected, or already queued positions;
-- pop best and add its neighbors until full/frontier empty.
-
-### Step D: disconnected fallbacks
-
-If still short:
-
-1. fill from regions of selected capsules;
-2. if still short, walk all capsule positions in stable build order.
-
-This guarantees the configured count when enough capsules exist, even if the
-supergraph is disconnected. Those final fillers can be irrelevant.
-
-### Exact candidate scores
-
-- contains seed -> score 1.0, entity score 1.0;
-- filler -> score 0.5, entity score 0;
-- source score = `min(1, source_document_count/5)`.
-
-These values are routing markers, not calibrated probabilities.
+If still short: fill from the regions of selected capsules, then globally;
+both orders use semantic similarity when available (stable build order
+otherwise).
 
 ## 9.5 Fallback first-stage capsule search
 
-Used when exact routing is not selected.
+Used for document graphs and for native queries without linked seeds.
 
-### Query tokens
-
-Union of:
-
-- normalized query tokens;
-- normalized extracted entity names.
-
-### Retrieval vector
-
-- trained retrieval mode -> `structural_encoder.project_query(query_vector)`;
-- untrained mode -> raw query embedding.
-
-### Text/semantic scores
-
-Capsule retrieval vectors are row-normalized. Matrix cosine is computed in
-NumPy when available; Python fallback handles missing NumPy/non-array values.
-
-Query vector branches:
-
-- empty/non-1D -> all zero scores;
-- dimension uses minimum of matrix and query dimensions;
-- nonpositive common dimension -> zeros;
-- zero norm -> zeros.
-
-Using minimum dimension avoids a crash but can silently compare truncated
-incompatible vectors. Artifact compatibility checks are the main protection.
-
-### Entity scores
-
-Each matching query token increments positions containing that capsule entity
-token. Divide by number of query tokens (minimum 1). Exact seed match overrides
-to at least 1.0.
-
-### First-stage score
+- Query tokens: normalized query tokens plus extracted entity names, minus
+  stopwords (entity tokens of capsules are stopword-filtered too, and chunk
+  names are ignored).
+- Semantic score: as in 9.4 (or the trained projection when a matching
+  projector is bound).
+- Entity score: matched query tokens / query tokens.
+- Seed score: matched seeds / unique seeds (separate signal; it no longer
+  overrides the entity score).
 
 ```text
-0.65*text + 0.30*entity + 0.05*source
+first_stage = w_semantic*semantic + w_entity*entity + w_seed*seed + w_source*source
 ```
 
-All seed matches plus an exact top-score pool are sorted. Ties at NumPy
-partition cutoff are included before deterministic sorting.
+The pool is the top-`limit` by this score plus, per seed, its best capsules
+(bounded). Ranking is by score; seed count is *not* a primary sort key.
+Only the first `max_reserved_seed_capsules` (default 3) seeds get a reserved
+capsule, so noisy capitalised-word seeds cannot crowd out relevant capsules.
 
-Selection reserves one capsule per seed, then fills by ranking.
+## 9.6 Second-stage rerank
 
-## 9.6 Structural/proximity reranking
-
-`CapsuleRouter` obtains first-stage candidates.
-
-Structural query:
-
-- call `project_structural_query` when available;
-- otherwise call `project_query`.
-
-For semantic-target trained encoders, `project_structural_query` returns empty,
-so structural score is zero. This intentionally keeps R-GCN as a separate
-feature rather than pretending the semantic projected query lives in structural
-space.
-
-Proximity score:
+`CapsuleRouter` adds proximity (supergraph weight to the provisional top-k
+over the capsule's total link weight) and, when a trained R-GCN export is bound
+to this exact capsule build, structural similarity: cosine between the
+candidate's R-GCN vector and the centroid of the top first-stage capsules. The
+legacy query->structure projector is used only if one is bound. When neither
+compatible R-GCN vectors nor a query projector are available, the structural
+weight is dropped and the others renormalised.
 
 ```text
-sum of supergraph weights to provisional top-k IDs
--------------------------------------------------
-sum of all this capsule's neighbor weights
+final = w_semantic*semantic + w_entity*entity + w_seed*seed
+        + w_structural*structural + w_proximity*proximity + w_source*source
 ```
 
-No neighbors -> zero; cap at 1.
+Defaults: semantic 0.45, entity 0.20, seed 0.20, structural 0.10, proximity
+0.10, source 0.05 (`OptimizedGraphRAGConfig.capsule_*_weight`). Sorting is by
+final score then ID; seed reservation is applied again with the same cap.
 
-Final score:
+## 9.6b Semantic relation scoring in path search
 
-```text
-0.35*text
-+ 0.25*entity
-+ 0.25*structural
-+ 0.10*source
-+ 0.05*proximity
-```
-
-Candidates with more matched seeds sort ahead of those with none, then score and
-ID. One-per-seed reservation is applied again.
+Every distinct relation label is embedded once per index build ("relation:
+starred actors"). Per query, query/relation cosine is min-max rescaled over
+relations and multiplied by `relation_semantic_weight` (default 1.0). It is
+added to the lexical relation-word matches before dividing by query length,
+so the best-matching relation counts like one matching query word. This lets
+"who acted in [X]" prefer `starred_actors` and "who wrote" prefer
+`written_by` without a synonym table. The same relevance decides which
+neighbours survive the hub fan-out bound.
 
 ## 9.7 Trained versus fallback capsule vectors
 

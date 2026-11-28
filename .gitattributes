@@ -17,3 +17,6 @@
 *.jpg binary
 *.jpeg binary
 *.zip binary
+
+# Preserve PDF bytes; generated PDFs can otherwise look like text to Git.
+*.pdf binary

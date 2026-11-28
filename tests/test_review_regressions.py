@@ -338,7 +338,7 @@ def test_graph_updates_refresh_directed_relation_index_without_embeddings():
         vector_store=InMemoryVectorStore(),
         embedding_adapter=NoEmbedding(),
         llm=None,
-        config=OptimizedGraphRAGConfig(relation_plan_artifact=None),
+        config=OptimizedGraphRAGConfig(relation_plan_artifact=None, semantic_routing=False),
     )
     pipeline.update_graph(nodes=[GraphNode(id="film"), GraphNode(id="person")])
     edge = GraphEdge(

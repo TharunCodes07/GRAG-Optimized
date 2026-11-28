@@ -1,0 +1,13 @@
+{
+  "pdf_pages": 18,
+  "pdf_sha256": "ea4233f73f1cfd21c27b451b91890f495e56fde1df1efd782c97a4643dbfdfb4",
+  "pdf_text_extracts_on_all_pages": true,
+  "visual_review": "All 18 page thumbnails inspected; glossary pages inspected at full size; accuracy, ablation and configuration tables also inspected at full size. No clipping or overlap observed.",
+  "functional_tests_passed_before_final": 84,
+  "paired_primary_questions": 500,
+  "primary_answers": 1000,
+  "ablation_answers": 420,
+  "frozen_primary_profile": "capsule_balanced",
+  "benchmark_jobs_running": [],
+  "ollama_loaded_models": []
+}

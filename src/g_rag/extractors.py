@@ -45,7 +45,66 @@ _NON_ENTITY = {
     "Could",
     "Would",
     "Should",
+    # Sentence-initial function words. Without them "In 2019, ..." or
+    # "According to ..." produced seeds such as ``in`` that link a hub node.
+    "In",
+    "On",
+    "At",
+    "Of",
+    "To",
+    "For",
+    "From",
+    "By",
+    "With",
+    "As",
+    "If",
+    "And",
+    "But",
+    "Or",
+    "Not",
+    "According",
+    "After",
+    "Before",
+    "Between",
+    "During",
+    "Since",
+    "While",
+    "Although",
+    "Both",
+    "Each",
+    "Some",
+    "All",
+    "Any",
+    "Many",
+    "Most",
+    "There",
+    "These",
+    "Those",
+    "His",
+    "Her",
+    "Their",
+    "Its",
+    "Our",
+    "My",
+    "Your",
+    "Has",
+    "Had",
+    "Have",
+    "Will",
+    "Name",
+    "List",
+    "Give",
+    "Tell",
+    "Find",
 }
+
+
+def _strip_non_entity_prefix(text: str) -> str:
+    """Drop leading function words: ``In The Guardian`` -> ``The Guardian`` -> ``Guardian``."""
+    tokens = text.split()
+    while tokens and tokens[0] in _NON_ENTITY:
+        tokens.pop(0)
+    return " ".join(tokens)
 
 
 @dataclass(slots=True)
@@ -80,11 +139,11 @@ class SimpleEntityRelationExtractor(EntityRelationExtractor):
                     if match.group(1).strip()
                 ),
                 *(
-                    match.group(0).strip()
+                    name
                     for match in _ENTITY_RE.finditer(
                         _BRACKET_ENTITY_RE.sub(" ", chunk.text)
                     )
-                    if match.group(0).strip() not in _NON_ENTITY
+                    if (name := _strip_non_entity_prefix(match.group(0).strip()))
                 ),
             ]
         )

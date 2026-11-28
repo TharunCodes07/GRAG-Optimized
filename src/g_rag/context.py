@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from src.adapters.storage.graph_store import GraphNeighborhood
 from src.adapters.storage.vector_store import VectorSearchResult
+from src.helpers.evidence_format import source_evidence_block
 
 
 class ContextBuilder:
@@ -33,9 +34,9 @@ class ContextBuilder:
             for index, result in enumerate(vector_results, start=1):
                 doc = result.document
                 source = doc.metadata.get("document_id") or doc.metadata.get("source") or doc.id
-                if not append(
-                    f"{index}. score={result.score:.4f} source={source} {doc.text}"
-                ):
+                if not append(source_evidence_block(
+                    doc.text, source=str(source), title=doc.metadata.get("title")
+                )):
                     break
 
         if graph_neighborhood.edges:
@@ -49,10 +50,10 @@ class ContextBuilder:
                 source = nodes.get(edge.source_id)
                 target = nodes.get(edge.target_id)
                 source_name = (
-                    source.properties.get("name") if source else edge.source_id
+                    (source.properties.get("name") or edge.source_id) if source else edge.source_id
                 )
                 target_name = (
-                    target.properties.get("name") if target else edge.target_id
+                    (target.properties.get("name") or edge.target_id) if target else edge.target_id
                 )
                 score = edge_scores.get(edge.id, 0.0)
                 depth = edge_depths.get(edge.id)

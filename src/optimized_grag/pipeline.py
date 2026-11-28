@@ -33,14 +33,20 @@ from src.optimized_grag.partitioning import (
     CapsuleCandidate,
     CapsuleConstructionPipeline,
 )
+from src.optimized_grag.partitioning.types import relation_label
 from src.optimized_grag.retrieval import (
     BoundedLocalPathSearcher,
     CapsuleIndex,
     CapsuleRouter,
+    CapsuleScoreWeights,
     EvidencePath,
     OptimizedContextBuilder,
     SourceSnippet,
 )
+
+# Relation vocabularies above this size are entity-like labels, not a schema;
+# embedding them per index build would not pay off.
+_MAX_EMBEDDED_RELATIONS = 2000
 from src.optimized_grag.types import OptimizedIndexingReport
 
 
@@ -53,6 +59,9 @@ class OptimizedRetrievedContext:
     context_text: str
     seed_node_ids: list[str]
     details: dict[str, Any] = field(default_factory=dict)
+    # Every endpoint path of an executed relation plan (not truncated to the
+    # rendered evidence_paths); symbolic answers are read from here.
+    answer_paths: list[EvidencePath] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -112,7 +121,15 @@ class OptimizedGraphRAG:
             else None
         )
         self.native_graph_only = False
-        self.capsule_index = CapsuleIndex(structural_encoder=self.structural_encoder)
+        self._relation_types: list[str] = []
+        self._relation_matrix: Any = None
+        score_weights = CapsuleScoreWeights.from_config(self.config)
+        self.capsule_index = CapsuleIndex(
+            structural_encoder=self.structural_encoder,
+            weights=score_weights,
+            max_reserved_seed_capsules=self.config.max_reserved_seed_capsules,
+            exact_seed_semantic_weight=self.config.exact_seed_semantic_weight,
+        )
         self.capsule_pipeline = CapsuleConstructionPipeline(
             config=self.config,
             instrumentation=self.instrumentation,
@@ -120,6 +137,8 @@ class OptimizedGraphRAG:
         self.router = CapsuleRouter(
             capsule_index=self.capsule_index,
             structural_encoder=self.structural_encoder,
+            weights=score_weights,
+            max_reserved_seed_capsules=self.config.max_reserved_seed_capsules,
         )
         self.path_searcher = BoundedLocalPathSearcher(
             max_merged_nodes=self.config.max_merged_nodes,
@@ -135,6 +154,8 @@ class OptimizedGraphRAG:
             max_chars=self.config.max_context_chars,
             snippets_per_capsule=self.config.snippets_per_capsule,
             max_source_snippets=self.config.max_source_snippets,
+            dense_weight=self.config.snippet_dense_weight,
+            source_fusion_mode=self.config.source_fusion_mode,
         )
         self.graph_updater = GraphUpdateManager(
             local_graph=self.local_graph,
@@ -252,6 +273,7 @@ class OptimizedGraphRAG:
             "Chunk" in n.labels for n in self.local_graph.nodes.values()
         )
         self.path_searcher.prepare_graph(self.local_graph)
+        self._build_relation_semantics()
         report.details["path_index_refreshed"] = True
 
     def rebuild_capsules(self, report: OptimizedIndexingReport | None = None) -> None:
@@ -277,10 +299,10 @@ class OptimizedGraphRAG:
                 capsules=result.capsules,
                 embedding_adapter=self.embedding_adapter,
                 supergraph=result.supergraph,
-                semantic_routing=not (
-                    self.native_graph_only and self.config.exact_seed_capsule_routing
-                ),
+                semantic_routing=self._semantic_routing_enabled(),
             )
+        with self.instrumentation.track("optimized.embed_relations"):
+            self._build_relation_semantics()
         with self.instrumentation.track(
             "optimized.prepare_path_index",
             {
@@ -309,6 +331,10 @@ class OptimizedGraphRAG:
             report.details["capsule_build"] = result.metadata
             report.details["capsule_index"] = {
                 "retrieval_mode": self.capsule_index.retrieval_mode,
+                "structural_space_enabled": self.capsule_index.structural_space_enabled,
+                "embedded_relation_types": len(self._relation_types)
+                if self._relation_matrix is not None
+                else 0,
                 "summary_embeddings_skipped": (
                     self.capsule_index.retrieval_mode.startswith("trained_")
                     or self.capsule_index.retrieval_mode == "exact_entity_only"
@@ -317,6 +343,9 @@ class OptimizedGraphRAG:
             if artifact_match_rate is not None:
                 report.details["trained_capsule_match_rate"] = artifact_match_rate
                 report.details["trained_structural_space_enabled"] = bool(
+                    getattr(self.structural_encoder, "structural_vectors_enabled", False)
+                )
+                report.details["trained_query_projection_enabled"] = bool(
                     getattr(self.structural_encoder, "trained_space_enabled", False)
                 )
                 report.details["runtime_capsule_fingerprint"] = getattr(
@@ -345,10 +374,11 @@ class OptimizedGraphRAG:
             "optimized.embed_query", {"chars": len(question)}
         ):
             query_vector = (
-                []
-                if self.native_graph_only and self.config.exact_seed_capsule_routing
-                else self.embedding_adapter.embed_query(question)
+                self.embedding_adapter.embed_query(question)
+                if self._semantic_routing_enabled() or not self.native_graph_only
+                else []
             )
+        relation_semantic = self._relation_semantic(query_vector)
 
         with self.instrumentation.track(
             "optimized.route_capsules",
@@ -362,6 +392,7 @@ class OptimizedGraphRAG:
                 selected_capsules = self.capsule_index.exact_seed_candidates(
                     seed_node_ids=seed_node_ids,
                     limit=self.config.top_k_capsules,
+                    query_vector=query_vector,
                 )
                 capsule_route_mode = "exact_seed_inverted_index"
             else:
@@ -384,18 +415,22 @@ class OptimizedGraphRAG:
                 else []
             )
             paths = []
+            answer_paths: list[EvidencePath] = []
             allowed_edges = None
             if self.config.retrieval_scope == "capsules":
                 allowed_edges = {
                     e.id for c in selected_capsules for e in c.capsule.edges
                 }
             if planned and planned[0][1] >= self.config.plan_confidence_threshold:
-                paths = self.path_searcher.search_plan(
+                answer_paths = self.path_searcher.plan_paths(
                     self.local_graph,
                     seed_node_ids,
                     planned[0][0],
                     confidence=planned[0][1],
                     allowed_edge_ids=allowed_edges,
+                )
+                paths = self.path_searcher.select_plan_paths(
+                    answer_paths, seed_node_ids, planned[0][0]
                 )
             if not paths and (
                 self.native_graph_only or self.config.document_path_search
@@ -407,6 +442,7 @@ class OptimizedGraphRAG:
                     seed_graph=self.local_graph
                     if self.config.retrieval_scope != "capsules"
                     else None,
+                    relation_semantic=relation_semantic,
                 )
             elif not self.native_graph_only and not self.config.document_path_search:
                 # Co-occurrence paths are not semantic facts. Document QA uses
@@ -439,6 +475,11 @@ class OptimizedGraphRAG:
                 candidates=selected_capsules,
                 paths=paths,
                 extra_snippets=dense_snippets,
+                dense_scorer=(
+                    (lambda ids: self.vector_store.score_ids(query_vector, ids))
+                    if query_vector and not self.native_graph_only
+                    else None
+                ),
             )
 
         return OptimizedRetrievedContext(
@@ -448,6 +489,7 @@ class OptimizedGraphRAG:
             source_snippets=built_context.source_snippets,
             context_text=built_context.text,
             seed_node_ids=seed_node_ids,
+            answer_paths=answer_paths,
             details={
                 "stage_ms": {
                     m.stage: m.elapsed_ms
@@ -483,6 +525,9 @@ class OptimizedGraphRAG:
                 "candidate_paths": len(paths),
                 "relation_plan_confidence": planned[0][1] if planned else None,
                 "query_embedding_skipped": not bool(query_vector),
+                "semantic_routing": self._semantic_routing_enabled(),
+                "relation_semantic": relation_semantic,
+                "answer_paths": len(answer_paths),
                 "rendered_paths": len(built_context.paths),
             },
         )
@@ -497,7 +542,8 @@ class OptimizedGraphRAG:
             answers = sorted(
                 {
                     str(path.nodes[-1].properties.get("name") or path.nodes[-1].id)
-                    for path in context.evidence_paths
+                    for path in (context.answer_paths or context.evidence_paths)
+                    if path.nodes
                 }
             )
             context.details["answer_mode"] = "learned_plan_symbolic_execution"
@@ -538,6 +584,60 @@ class OptimizedGraphRAG:
                 "retrieval_stage_ms": context.details.get("stage_ms", {}),
             },
         )
+
+    def _semantic_routing_enabled(self) -> bool:
+        # Dense document retrieval still embeds its query independently of
+        # capsule semantics. Honour this switch for reproducible ablations.
+        return bool(self.config.semantic_routing)
+
+    def _build_relation_semantics(self) -> None:
+        """Embed each distinct relation label once (e.g. 9 for MetaQA)."""
+        self._relation_types = []
+        self._relation_matrix = None
+        if (
+            not self._semantic_routing_enabled()
+            or self.config.relation_semantic_weight <= 0
+        ):
+            return
+        relation_types = sorted(
+            {str(edge.type) for edge in self.local_graph.edges.values()}
+        )
+        if len(relation_types) < 2 or len(relation_types) > _MAX_EMBEDDED_RELATIONS:
+            return
+        import numpy as np
+
+        vectors = self.embedding_adapter.embed_documents(
+            [f"relation: {relation_label(relation)}" for relation in relation_types]
+        ).vectors
+        matrix = np.asarray(vectors, dtype=np.float32)
+        if matrix.ndim != 2 or matrix.shape[0] != len(relation_types):
+            return
+        norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+        norms[norms == 0.0] = 1.0
+        self._relation_types = relation_types
+        self._relation_matrix = matrix / norms
+
+    def _relation_semantic(self, query_vector: list[float]) -> dict[str, float]:
+        """Weighted query/relation similarity, min-max rescaled over relations."""
+        if self._relation_matrix is None or not query_vector:
+            return {}
+        import numpy as np
+
+        query = np.asarray(query_vector, dtype=np.float32)
+        if query.ndim != 1 or query.shape[0] != self._relation_matrix.shape[1]:
+            return {}
+        norm = float(np.linalg.norm(query))
+        if norm == 0.0:
+            return {}
+        scores = self._relation_matrix @ (query / norm)
+        low, high = float(scores.min()), float(scores.max())
+        if high - low <= 1e-9:
+            return {}
+        weight = self.config.relation_semantic_weight
+        return {
+            relation: round(weight * (float(score) - low) / (high - low), 4)
+            for relation, score in zip(self._relation_types, scores)
+        }
 
     def _add_graph_nodes(self, nodes: list[GraphNode]) -> None:
         self.local_graph.add_nodes(nodes)

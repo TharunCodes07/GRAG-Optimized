@@ -17,25 +17,18 @@ class StructuralEncoder(Protocol):
         raise NotImplementedError
 
 
-class FoldedQueryProjector:
-    def __init__(self, dimension: int = 8) -> None:
-        self.dimension = dimension
-
-    def project(self, query_vector: list[float]) -> list[float]:
-        if not query_vector:
-            return [0.0] * self.dimension
-        folded = [0.0] * self.dimension
-        for index, value in enumerate(query_vector):
-            folded[index % self.dimension] += float(value)
-        return _l2_normalize(folded)
-
-
 class FeatureStructuralEncoder:
-    """Runtime fallback until trained R-GCN capsule embeddings are exported."""
+    """Runtime fallback until trained R-GCN capsule embeddings are exported.
+
+    Its eight size statistics are diagnostics only; they are not a similarity
+    space, so ``structural_vectors_enabled`` is False and routing ignores them.
+    """
+
+    structural_vectors_enabled = False
+    trained_space_enabled = False
 
     def __init__(self, *, dimension: int = 8) -> None:
         self.dimension = dimension
-        self.projector = FoldedQueryProjector(dimension)
 
     def encode_capsule(self, capsule: GraphCapsule) -> list[float]:
         stats = capsule.stats
@@ -91,6 +84,7 @@ class TrainedStructuralEncoder:
         self.runtime_match_rate: float | None = None
         self.runtime_fingerprint: str | None = None
         self.trained_space_enabled = False
+        self.structural_vectors_enabled = False
         self.routing_space_kind = (
             "semantic_capsule_text" if self.routing_vectors else "structural_rgcn"
         )
@@ -105,11 +99,20 @@ class TrainedStructuralEncoder:
         *,
         min_match_rate: float = 0.95,
     ) -> float:
-        """Enable trained space only when it matches the runtime capsule build.
+        """Enable trained vectors only when they match the runtime capsule build.
 
-        Exported vectors are keyed by capsule ID. Using a projector trained for
-        a mostly different capsule set mixes incompatible vector spaces and can
-        silently damage ranking, so a low-match artifact is disabled as a unit.
+        Two independent gates:
+
+        * ``structural_vectors_enabled``: the R-GCN artifact was trained on this
+          exact capsule build. Capsule-to-capsule structural similarity then
+          contributes to routing; no query projector is needed.
+        * ``trained_space_enabled``: additionally a query projector trained
+          against the same build exists, so queries can be projected into the
+          learned space (replacing summary embeddings for first-stage routing).
+
+        Exported vectors are keyed by capsule ID; mixing a mostly different
+        capsule set would silently damage ranking, so mismatches disable the
+        artifact as a unit.
         """
         ids = [capsule.id for capsule in capsules]
         matches = sum(capsule_id in self.capsule_vectors for capsule_id in ids)
@@ -120,22 +123,27 @@ class TrainedStructuralEncoder:
         )
         self.runtime_match_rate = matches / len(ids) if ids else 0.0
         self.runtime_fingerprint = capsule_fingerprint(capsules)
-        fingerprint_matches = bool(self.artifact_fingerprint) and (
+        structural_matches = bool(self.artifact_fingerprint) and (
             self.artifact_fingerprint == self.runtime_fingerprint
-            and self.projector_fingerprint == self.artifact_fingerprint
+        )
+        self.structural_vectors_enabled = (
+            bool(self.capsule_vectors)
+            and structural_matches
+            and self.runtime_match_rate >= min_match_rate
         )
         self.trained_space_enabled = (
-            bool(self.capsule_vectors)
+            self.structural_vectors_enabled
             and self.projector is not None
-            and fingerprint_matches
-            and self.runtime_match_rate >= min_match_rate
+            and self.projector_fingerprint == self.artifact_fingerprint
             and routing_matches / max(len(ids), 1) >= min_match_rate
         )
         return self.runtime_match_rate
 
     def encode_capsule(self, capsule: GraphCapsule) -> list[float]:
         vector = (
-            self.capsule_vectors.get(capsule.id) if self.trained_space_enabled else None
+            self.capsule_vectors.get(capsule.id)
+            if self.structural_vectors_enabled
+            else None
         )
         if vector is not None:
             return vector
@@ -324,11 +332,14 @@ def cosine_similarity(left: list[float], right: list[float]) -> float:
 
 
 def capsule_fingerprint(capsules: list[GraphCapsule]) -> str:
-    """Stable identity for the exact capsule graph used by model artifacts."""
-    digest = hashlib.sha256(b"capsule_schema_6")
+    """Stable identity for the exact capsule graph used by model artifacts.
+
+    Only structure (capsule IDs, nodes, edges) is hashed: summary wording has
+    no effect on R-GCN vectors and must not invalidate them.
+    """
+    digest = hashlib.sha256(b"capsule_schema_7")
     for capsule in sorted(capsules, key=lambda value: value.id):
         digest.update(capsule.id.encode("utf-8", errors="replace"))
-        digest.update(capsule.summary.encode("utf-8"))
         for node_id in sorted(capsule.node_ids):
             digest.update(b"N")
             digest.update(node_id.encode("utf-8", errors="replace"))

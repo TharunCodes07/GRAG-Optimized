@@ -68,25 +68,73 @@ class CapsuleCandidate:
     structural_score: float = 0.0
     source_score: float = 0.0
     proximity_score: float = 0.0
+    seed_score: float = 0.0
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
+def relation_label(relation_type: str) -> str:
+    """Readable relation text for embedding: ``STARRED_ACTORS`` -> ``starred actors``."""
+    return " ".join(str(relation_type).replace("_", " ").replace("-", " ").lower().split())
+
+
+_SUMMARY_MAX_ENTITIES = 40
+_SUMMARY_MAX_CHARS = 1800
+
+
 def capsule_summary(capsule: GraphCapsule) -> str:
-    names = [
-        str(node.properties.get("name") or node.id)
-        for node in capsule.nodes[:30]
-        if "Chunk" not in node.labels
-    ]
-    relations = sorted(capsule.relation_types)[:12]
-    routing_snippets = [
-        " ".join(str(node.properties["text"]).split())[:400]
-        for node in capsule.nodes
-        if node.properties.get("text")
-    ][:4]
-    summary = (
-        f"Capsule {capsule.id}. Anchor: {capsule.anchor_id}. "
-        f"Entities: {', '.join(names)}. Relations: {', '.join(relations)}."
+    """Embedding text describing what a capsule is about.
+
+    Entities are ordered by connectivity inside the capsule (the anchor
+    first), not by ID, and relation labels are written as words; capsule/node
+    IDs are left out because they carry no meaning for the text encoder.
+    """
+    degree: dict[str, int] = {}
+    relation_counts: dict[str, int] = {}
+    for edge in capsule.edges:
+        degree[edge.source_id] = degree.get(edge.source_id, 0) + 1
+        degree[edge.target_id] = degree.get(edge.target_id, 0) + 1
+        relation_counts[edge.type] = relation_counts.get(edge.type, 0) + 1
+    if not relation_counts:
+        relation_counts = {relation: 0 for relation in capsule.relation_types}
+
+    def display(node: GraphNode) -> str:
+        return " ".join(str(node.properties.get("name") or node.id).split())
+
+    by_id = {node.id: node for node in capsule.nodes}
+    entities = [node for node in capsule.nodes if "Chunk" not in node.labels]
+    entities.sort(
+        key=lambda node: (
+            node.id != capsule.anchor_id,
+            -degree.get(node.id, 0),
+            display(node).lower(),
+        )
     )
-    if routing_snippets:
-        summary += " Representative source text: " + " | ".join(routing_snippets)
-    return summary
+    names = list(dict.fromkeys(display(node) for node in entities))[
+        :_SUMMARY_MAX_ENTITIES
+    ]
+    relations = [
+        relation_label(relation)
+        for relation, _ in sorted(
+            relation_counts.items(), key=lambda item: (-item[1], item[0])
+        )[:12]
+    ]
+    anchor = by_id.get(capsule.anchor_id)
+    anchor_name = display(anchor) if anchor is not None else str(capsule.anchor_id)
+
+    parts = [f"About {anchor_name}."]
+    if names:
+        parts.append(f"Entities: {', '.join(names)}.")
+    if relations:
+        parts.append(f"Relations: {', '.join(relations)}.")
+    chunks = sorted(
+        (node for node in capsule.nodes if node.properties.get("text")),
+        key=lambda node: (-degree.get(node.id, 0), node.id),
+    )[:3]
+    if chunks:
+        parts.append(
+            "Source text: "
+            + " | ".join(
+                " ".join(str(node.properties["text"]).split())[:350] for node in chunks
+            )
+        )
+    return " ".join(parts)[:_SUMMARY_MAX_CHARS]

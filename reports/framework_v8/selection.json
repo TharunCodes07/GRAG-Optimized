@@ -1,0 +1,197 @@
+{
+  "selected": "capsule_balanced",
+  "development_results": {
+    "capsule_compact": [
+      {
+        "group": "2wiki",
+        "em_retention": 1.5,
+        "f1_retention": 1.5,
+        "accuracy_point_pass": true,
+        "latency_ratio": 0.20982639888914162,
+        "cpu_ratio": 0.21225983531564502,
+        "model_work_ratio": 0.1301836389374827
+      },
+      {
+        "group": "metaqa_1hop",
+        "em_retention": 2.0,
+        "f1_retention": 1.5969476787175516,
+        "accuracy_point_pass": true,
+        "latency_ratio": 0.12366683205226271,
+        "cpu_ratio": 0.12494929006085194,
+        "model_work_ratio": 0.08766993289578645
+      },
+      {
+        "group": "metaqa_2hop",
+        "em_retention": null,
+        "f1_retention": 5.860465116279069,
+        "accuracy_point_pass": true,
+        "latency_ratio": 0.3834510570362968,
+        "cpu_ratio": 0.3902310924369748,
+        "model_work_ratio": 0.35633532821724473
+      },
+      {
+        "group": "metaqa_3hop",
+        "em_retention": null,
+        "f1_retention": 4.264705882352941,
+        "accuracy_point_pass": true,
+        "latency_ratio": 0.18229969114534195,
+        "cpu_ratio": 0.19172039362063115,
+        "model_work_ratio": 0.14746244253860222
+      },
+      {
+        "group": "multihop_rag",
+        "em_retention": 0.42857142857142855,
+        "f1_retention": 0.619047619047619,
+        "accuracy_point_pass": false,
+        "latency_ratio": 0.39867391501218014,
+        "cpu_ratio": 0.413290113452188,
+        "model_work_ratio": 0.21971681257701933
+      }
+    ],
+    "capsule_balanced": [
+      {
+        "group": "2wiki",
+        "em_retention": 1.2500000000000002,
+        "f1_retention": 1.2500000000000002,
+        "accuracy_point_pass": true,
+        "latency_ratio": 0.18499134884477694,
+        "cpu_ratio": 0.1866422689844465,
+        "model_work_ratio": 0.13556140659382157
+      },
+      {
+        "group": "metaqa_1hop",
+        "em_retention": 2.0,
+        "f1_retention": 1.5969476787175516,
+        "accuracy_point_pass": true,
+        "latency_ratio": 0.10966494736698333,
+        "cpu_ratio": 0.11156186612576066,
+        "model_work_ratio": 0.08365735744566564
+      },
+      {
+        "group": "metaqa_2hop",
+        "em_retention": null,
+        "f1_retention": 6.458471760797343,
+        "accuracy_point_pass": true,
+        "latency_ratio": 0.1362518839981672,
+        "cpu_ratio": 0.13182773109243698,
+        "model_work_ratio": 0.1089603464628942
+      },
+      {
+        "group": "metaqa_3hop",
+        "em_retention": null,
+        "f1_retention": 4.514260249554367,
+        "accuracy_point_pass": true,
+        "latency_ratio": 0.1822531647053189,
+        "cpu_ratio": 0.1869697997964031,
+        "model_work_ratio": 0.1547510938138219
+      },
+      {
+        "group": "multihop_rag",
+        "em_retention": 0.2857142857142857,
+        "f1_retention": 0.38095238095238093,
+        "accuracy_point_pass": false,
+        "latency_ratio": 0.38211977140094233,
+        "cpu_ratio": 0.38735818476499195,
+        "model_work_ratio": 0.30732374133982776
+      }
+    ],
+    "semantic_graph_fast": [
+      {
+        "group": "2wiki",
+        "em_retention": 1.5,
+        "f1_retention": 1.5,
+        "accuracy_point_pass": true,
+        "latency_ratio": 0.15662351308705041,
+        "cpu_ratio": 0.16010978956999086,
+        "model_work_ratio": 0.11474687656028709
+      },
+      {
+        "group": "metaqa_1hop",
+        "em_retention": 0.0,
+        "f1_retention": 1.139245726980246,
+        "accuracy_point_pass": false,
+        "latency_ratio": 0.209876320910369,
+        "cpu_ratio": 0.22068965517241382,
+        "model_work_ratio": 0.1913693946219815
+      },
+      {
+        "group": "metaqa_2hop",
+        "em_retention": null,
+        "f1_retention": 7.263544940289127,
+        "accuracy_point_pass": true,
+        "latency_ratio": 0.39391117557512745,
+        "cpu_ratio": 0.39548319327731096,
+        "model_work_ratio": 0.3918564328207682
+      },
+      {
+        "group": "metaqa_3hop",
+        "em_retention": null,
+        "f1_retention": 6.017825311942958,
+        "accuracy_point_pass": true,
+        "latency_ratio": 0.18654538341714116,
+        "cpu_ratio": 0.18730912792670512,
+        "model_work_ratio": 0.15755226042589182
+      },
+      {
+        "group": "multihop_rag",
+        "em_retention": 0.42857142857142855,
+        "f1_retention": 0.619047619047619,
+        "accuracy_point_pass": false,
+        "latency_ratio": 0.3314075578732343,
+        "cpu_ratio": 0.3922204213938412,
+        "model_work_ratio": 0.19270267122609516
+      }
+    ],
+    "capsule_source_recall": [
+      {
+        "group": "2wiki",
+        "em_retention": 1.2500000000000002,
+        "f1_retention": 1.2500000000000002,
+        "accuracy_point_pass": true,
+        "latency_ratio": 0.19265076466620193,
+        "cpu_ratio": 0.19121683440073195,
+        "model_work_ratio": 0.14483696822973227
+      },
+      {
+        "group": "metaqa_1hop",
+        "em_retention": 2.0,
+        "f1_retention": 1.618479557531721,
+        "accuracy_point_pass": true,
+        "latency_ratio": 0.10697123925048142,
+        "cpu_ratio": 0.1030425963488844,
+        "model_work_ratio": 0.0858755380472432
+      },
+      {
+        "group": "metaqa_2hop",
+        "em_retention": null,
+        "f1_retention": 6.458471760797343,
+        "accuracy_point_pass": true,
+        "latency_ratio": 0.15380220406991366,
+        "cpu_ratio": 0.15388655462184875,
+        "model_work_ratio": 0.12488969474305306
+      },
+      {
+        "group": "metaqa_3hop",
+        "em_retention": null,
+        "f1_retention": 4.514260249554367,
+        "accuracy_point_pass": true,
+        "latency_ratio": 0.16705591249373034,
+        "cpu_ratio": 0.17136070580251103,
+        "model_work_ratio": 0.14472186250887642
+      },
+      {
+        "group": "multihop_rag",
+        "em_retention": 0.42857142857142855,
+        "f1_retention": 0.42857142857142855,
+        "accuracy_point_pass": false,
+        "latency_ratio": 0.4395508105645236,
+        "cpu_ratio": 0.4262560777957861,
+        "model_work_ratio": 0.3741767548857811
+      }
+    ]
+  },
+  "selection": "maximize development groups meeting accuracy, latency, CPU and model-service criteria; then accuracy groups; then lower mean latency+model work",
+  "all_accuracy_groups_pass": false,
+  "note": "Zero baseline EM is uninformative, never evidence of EM retention; F1 must be nonzero and retained. Final evaluation reports this explicitly.",
+  "frozen_source_fingerprint": "25c1af2a7b16d5bda2c649681c28650b2bb4920c65dab2eba50f22253aba96e6"
+}

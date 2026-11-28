@@ -1,0 +1,74 @@
+{
+  "created_utc": "2026-11-27T15:34:20.326345+00:00",
+  "phase": "dev",
+  "arguments": {
+    "phase": "dev",
+    "datasets": [
+      "metaqa",
+      "multihop_rag",
+      "2wiki"
+    ],
+    "dev_questions": 12,
+    "questions": 100,
+    "ablation_questions": 20,
+    "wiki_dev_rows": 100,
+    "wiki_rows": 200,
+    "output": "reports/framework_v8"
+  },
+  "selected_profile": null,
+  "source_fingerprint": "25c1af2a7b16d5bda2c649681c28650b2bb4920c65dab2eba50f22253aba96e6",
+  "runner_sha256": "875a5dc8e9167b207362c4aa609bf5c035b9f0331d6e3cf886437c3edfee8ce0",
+  "gpu": "NVIDIA GeForce RTX 4050 Laptop GPU",
+  "torch_version": "2.9.1+cu128",
+  "model_digests": {
+    "nomic-embed-text:latest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+    "qwen2:1.5b": "f6daf2b25194025ae2d5288f2afd041997ce48116807a3b612c1a96b09bec03a"
+  },
+  "common_llm": {
+    "model": "qwen2:1.5b",
+    "temperature": 0,
+    "seed": 42,
+    "num_ctx": 8192,
+    "num_predict": 512,
+    "num_batch": 128
+  },
+  "resource_controls": {
+    "process_local_prevent_sleep": true,
+    "common_prefill_batch": 128,
+    "per_query_ram_and_suspend_telemetry": true
+  },
+  "query_cache": false,
+  "baseline": "corrected repository dense-plus-graph baseline; not Microsoft GraphRAG",
+  "primary_rule": "one shared planner-free, R-GCN-free retrieval config; adapters and declared answer contracts only differ",
+  "acceptance": "retain at least 80% of baseline EM and F1 (zero denominator unassessable), faster total query latency, lower measured host CPU and model-service proxy",
+  "compute_limits": "CPU core-seconds measured for driver+Ollama process tree; reported model-service time and scoring MACs are proxies, not GPU FLOPs or energy",
+  "sample_policy": "stratified with fixed seed 2026; final MetaQA/MultiHop questions exclude prior matched_v7 retrieval IDs",
+  "threadpools": [
+    {
+      "user_api": "blas",
+      "internal_api": "openblas",
+      "num_threads": 4,
+      "prefix": "libscipy_openblas",
+      "filepath": "C:\\Users\\tharu\\miniconda3\\envs\\torch-gpu\\Lib\\site-packages\\numpy.libs\\libscipy_openblas64_-4e39871015dc1470c682dc512497ee22.dll",
+      "version": "0.3.34.237.2",
+      "threading_layer": "pthreads",
+      "architecture": "Haswell"
+    },
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 4,
+      "prefix": "libiomp",
+      "filepath": "C:\\Users\\tharu\\miniconda3\\envs\\torch-gpu\\Lib\\site-packages\\torch\\lib\\libiomp5md.dll",
+      "version": null
+    },
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 1,
+      "prefix": "libiomp",
+      "filepath": "C:\\Users\\tharu\\miniconda3\\envs\\torch-gpu\\Lib\\site-packages\\torch\\lib\\libiompstubs5md.dll",
+      "version": null
+    }
+  ]
+}

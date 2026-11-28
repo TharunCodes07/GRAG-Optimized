@@ -1,0 +1,219 @@
+{
+  "created_utc": "2026-11-27T13:47:37.066588+00:00",
+  "arguments": {
+    "datasets": [
+      "metaqa",
+      "multihop_rag"
+    ],
+    "questions": 200,
+    "document_questions": 100,
+    "generation_questions": 50,
+    "phase": "all",
+    "embedding_model": "nomic-embed-text",
+    "llm_model": "qwen2:1.5b",
+    "ollama_url": "http://127.0.0.1:11434",
+    "read_only_embedding_cache": "D:\\Coding\\S7\\Final - yr - multi sub\\artifacts\\cache\\embeddings.sqlite3",
+    "output": "reports/matched_v7"
+  },
+  "source_fingerprint": "5ba87b9c31270aedda84c645a538b1f9a1a65557d6dc4aac0b279dbf5768bea1",
+  "benchmark_sha256": "acc92e0051e8cef10c85b6991577787ed052e17bf9a24dc5741b3dff065cd39b",
+  "model_digests": {
+    "nomic-embed-text:latest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+    "qwen2:1.5b": "f6daf2b25194025ae2d5288f2afd041997ce48116807a3b612c1a96b09bec03a"
+  },
+  "torch_version": "2.9.1+cu128",
+  "gpu": "NVIDIA GeForce RTX 4050 Laptop GPU",
+  "embedding_model": "nomic-embed-text",
+  "llm_model": "qwen2:1.5b",
+  "embedding_namespace": "local:nomic-embed-text:mean_pooling_task_prefix_v2",
+  "query_cache": false,
+  "context_budget_chars": 12000,
+  "llm_options": {
+    "num_gpu": 999,
+    "num_ctx": 8192,
+    "seed": 42,
+    "temperature": 0,
+    "num_predict": 512
+  },
+  "qa_prompt_version": "cardinality_json_v2",
+  "seed": 42,
+  "baseline": "repository dense-plus-graph GraphRAG; not Microsoft community-summary GraphRAG",
+  "structural_artifact": null,
+  "semantic_routing": true,
+  "planner_artifact_fingerprint": "9808d74c11e92defa2b0f5ff53c61665b8ddef023a316432ecae5788f9d39f81",
+  "selection": "complete-split proportional question-type stratification; fixed seed; labels used only for sampling and scoring",
+  "baseline_audit_fixes": [
+    "retain edges within the selected node budget",
+    "missing display-name fallback",
+    "no exact-entity bonus for stopword-only names"
+  ],
+  "cpu_threadpools": [
+    {
+      "user_api": "blas",
+      "internal_api": "openblas",
+      "num_threads": 4,
+      "prefix": "libscipy_openblas",
+      "filepath": "C:\\Users\\tharu\\miniconda3\\envs\\torch-gpu\\Lib\\site-packages\\numpy.libs\\libscipy_openblas64_-4e39871015dc1470c682dc512497ee22.dll",
+      "version": "0.3.34.237.2",
+      "threading_layer": "pthreads",
+      "architecture": "Haswell"
+    },
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 4,
+      "prefix": "libiomp",
+      "filepath": "C:\\Users\\tharu\\miniconda3\\envs\\torch-gpu\\Lib\\site-packages\\torch\\lib\\libiomp5md.dll",
+      "version": null
+    },
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 1,
+      "prefix": "libiomp",
+      "filepath": "C:\\Users\\tharu\\miniconda3\\envs\\torch-gpu\\Lib\\site-packages\\torch\\lib\\libiompstubs5md.dll",
+      "version": null
+    }
+  ],
+  "phase": "common_generator",
+  "dataset": "metaqa_2hop",
+  "questions": 50,
+  "bundle_fingerprint": "d3f379a4cea90d7d3a9b4faa83f7edbfa81e5cf1db1513976d5b1ab4b2d1677f",
+  "index": {
+    "normal_grag": {
+      "seconds": 3.27112859999761,
+      "report": {
+        "documents": 134741,
+        "chunks": 134741,
+        "graph_nodes": 40124,
+        "graph_edges": 134741,
+        "vectors": 134741,
+        "embedded_vectors": 0,
+        "cached_vectors": 134741
+      },
+      "nodes": 40124,
+      "edges": 134741,
+      "dense_vectors": 134741,
+      "dense_matrix_bytes": 413924352,
+      "historical_vectors_imported": 0,
+      "fresh_corpus_embeddings": 0,
+      "persistent_vector_cache_loaded": true,
+      "protocol": "index build/reload with content-addressed corpus embeddings; not cold embedding inference"
+    },
+    "optimized_grag": {
+      "seconds": 47.746337399992626,
+      "report": {
+        "documents": 0,
+        "chunks": 0,
+        "graph_nodes": 40124,
+        "graph_edges": 134741,
+        "vectors": 0,
+        "capsules": 8102,
+        "capsule_edges": 217993,
+        "details": {
+          "capsule_build": {
+            "hub_threshold": 17.0,
+            "hub_count": 2145,
+            "region_count": 4255,
+            "capsule_count": 8102,
+            "coverage_capsule_count": 3017,
+            "covered_node_count": 40124,
+            "uncovered_node_count": 0,
+            "node_coverage_rate": 1.0,
+            "construction_schema_version": 6,
+            "anchor_strategy": "betweenness_coverage",
+            "betweenness_samples": 16,
+            "portal_edges": 23036,
+            "edge_coverage_rate": 0.8290349633741771,
+            "edge_coverage_with_portals": 1.0
+          },
+          "capsule_index": {
+            "retrieval_mode": "semantic_text",
+            "structural_space_enabled": false,
+            "embedded_relation_types": 9,
+            "summary_embeddings_skipped": false
+          }
+        }
+      },
+      "nodes": 40124,
+      "edges": 134741,
+      "dense_vectors": 0,
+      "dense_matrix_bytes": 0,
+      "historical_vectors_imported": 0,
+      "fresh_corpus_embeddings": 0,
+      "persistent_vector_cache_loaded": false,
+      "protocol": "index build/reload with content-addressed corpus embeddings; not cold embedding inference",
+      "capsule_matrix_bytes": 24889344
+    }
+  },
+  "system_prompt": "Answer using only the supplied evidence.",
+  "order": "rotate first system by question; fresh retrieval immediately followed by identical generator; no answer/result cache",
+  "latency_protocol": "wall clock for fresh retrieval plus LLM request; warm models; indexing and scoring excluded",
+  "runtime_configs": {
+    "normal_grag": {
+      "chunk_size": 900,
+      "chunk_overlap": 120,
+      "top_k": 12,
+      "vector_candidate_k": 64,
+      "vector_seed_k": 12,
+      "max_vector_seed_entities": 64,
+      "graph_depth": 3,
+      "graph_limit": 1200,
+      "ranked_graph_limit": 240,
+      "index_batch_size": 2048,
+      "max_context_chars": 12000,
+      "answer_cardinality": "set",
+      "system_prompt": "You answer questions using only the supplied vector and graph context. Follow the requested answer format; return an empty answer list when evidence is insufficient."
+    },
+    "optimized_grag": {
+      "chunk_size": 900,
+      "chunk_overlap": 120,
+      "max_region_nodes": 1000,
+      "max_capsule_nodes": 250,
+      "max_capsule_edges": 900,
+      "max_hops": 2,
+      "hub_percentile": 95.0,
+      "max_hub_neighbors": 20,
+      "max_overlap_ratio": 0.15,
+      "anchors_per_region": 5,
+      "max_capsules_per_region": 5,
+      "ensure_node_coverage": true,
+      "anchor_strategy": "betweenness_coverage",
+      "betweenness_samples": 16,
+      "partition_seed": 42,
+      "relation_plan_artifact": "artifacts/models/relation_plan_v6.npz",
+      "plan_confidence_threshold": 0.55,
+      "retrieval_scope": "capsules_with_portals",
+      "dense_source_candidates": 24,
+      "document_path_search": false,
+      "answer_mode": "symbolic",
+      "answer_cardinality": "set",
+      "first_stage_candidate_capsules": 100,
+      "top_k_capsules": 12,
+      "max_merged_nodes": 2400,
+      "max_candidate_paths": 512,
+      "max_path_length": 3,
+      "final_paths_to_llm": 100,
+      "max_seed_neighbors": 200,
+      "seed_expansion_depth": 3,
+      "max_seed_expansion_nodes": 6000,
+      "direct_seed_path_search": true,
+      "exact_seed_capsule_routing": true,
+      "snippets_per_capsule": 3,
+      "max_source_snippets": 24,
+      "max_context_chars": 12000,
+      "semantic_routing": true,
+      "capsule_semantic_weight": 0.45,
+      "capsule_entity_weight": 0.2,
+      "capsule_seed_weight": 0.2,
+      "capsule_structural_weight": 0.1,
+      "capsule_proximity_weight": 0.1,
+      "capsule_source_weight": 0.05,
+      "exact_seed_semantic_weight": 0.15,
+      "max_reserved_seed_capsules": 3,
+      "relation_semantic_weight": 1.0,
+      "snippet_dense_weight": 0.0,
+      "system_prompt": "You answer questions using compact graph capsule evidence. Use only the supplied evidence and follow the requested answer format."
+    }
+  }
+}

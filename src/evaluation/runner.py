@@ -204,8 +204,8 @@ def retrieval_record_from_output(
         for edge in neighborhood.edges:
             source = nodes.get(edge.source_id)
             target = nodes.get(edge.target_id)
-            source_name = source.properties.get("name") if source else edge.source_id
-            target_name = target.properties.get("name") if target else edge.target_id
+            source_name = (source.properties.get("name") or edge.source_id) if source else edge.source_id
+            target_name = (target.properties.get("name") or edge.target_id) if target else edge.target_id
             units.append(
                 EvidenceUnit(
                     id=edge.id,

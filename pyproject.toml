@@ -26,8 +26,15 @@ models = [
     "pandas>=2.2.0",
     "matplotlib>=3.8.0",
     "torch>=2.2.0",
+    "threadpoolctl>=3.1.0",
+    "psutil>=5.9.0",
     "notebook>=7.0.0",
     "tqdm>=4.66.0",
+]
+reports = [
+    "reportlab>=4,<5",
+    "pypdf>=4",
+    "pillow>=9,<13",
 ]
 dev = [
     "pytest>=8.2.0",
@@ -41,6 +48,8 @@ all = [
     "pandas>=2.2.0",
     "matplotlib>=3.8.0",
     "torch>=2.2.0",
+    "threadpoolctl>=3.1.0",
+    "psutil>=5.9.0",
     "notebook>=7.0.0",
     "tqdm>=4.66.0",
     "pytest>=8.2.0",

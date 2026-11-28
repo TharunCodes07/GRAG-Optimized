@@ -118,20 +118,3 @@ class CapsuleBuilder:
                     active.append(queue)
             queues = active
         return ranked
-
-    def _boundary_overlap(self, graph, node_ids, region_nodes, hubs):
-        budget = int(len(node_ids) * self.config.max_overlap_ratio)
-        if self.config.max_overlap_ratio > 0:
-            budget = max(1, budget)
-        candidates = {
-            n
-            for node in node_ids
-            for n, _ in graph.neighbors(node)
-            if n not in node_ids
-        }
-        return set(
-            sorted(
-                candidates,
-                key=lambda n: (n in region_nodes, -hubs.betweenness.get(n, 0), n),
-            )[:budget]
-        )
