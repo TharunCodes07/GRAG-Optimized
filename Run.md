@@ -63,3 +63,16 @@ python scripts/evaluate_saved_generation.py --input reports/corrected_v6/documen
 ```
 
 Use a report directory containing `run_config.json`, `retrieval_records.jsonl` and `query_metrics.csv`. This works across registered datasets, validates saved question IDs/answers against their source split, and uses dataset metadata only for scoring. Latency is generation-only; the first request may include model loading.
+
+## Capsule-generation research workflow
+
+Use the LAYA environment and its pinned base/checkpoint described in `docs/laya_finalization.md`. The study never retrains or quantizes the model. Only capsule-generation choices change; semantic embeddings and R-GCN are disabled consistently, and every traversal stays in selected capsule facts.
+
+```powershell
+python -m pip install -e ".[capsule-study]"
+python scripts/capsule_generation_ablation.py --data <metaqa-root> --base <laya-base> --checkpoint <adapter_best.safetensors> --questions 100 --seeds 42 43 44
+python scripts/report_capsule_generation_ablation.py --input artifacts/cache/capsule_generation
+python -m pytest -q tests/test_capsule_generation_ablation.py
+```
+
+The versioned historical-ID audit fixes the test exclusions. Use a new `--output` directory when construction code or inputs change: saved build caches are signed and stale caches fail rather than silently loading. Raw builds and per-question results remain under ignored `artifacts/cache/capsule_generation/`; compact metrics, the full protocol, and reports live in `docs/`. See `docs/capsule_generation_report.md` for selection, budgets, uncertainty and limitations.

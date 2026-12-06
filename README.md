@@ -83,3 +83,12 @@ powershell.exe -ExecutionPolicy Bypass -File "./Start-Studio.ps1" -StartOllama
 
 See [the finalization record](docs/laya_finalization.md) for the selected native relationship-path checkpoint, the separate mixed-data experiment, reproduction requirements and validation. LAYA is opt-in; documented document-transfer failures and the mixed-data construction shortcut remain explicit.
 
+
+## Capsule-generation ablation
+
+The [capsule study design](docs/capsule_ablation_design.md) declares a focused 16-configuration comparison of bounded growth, Louvain, label propagation, anchors, radius, capsule budgets, boundary allowances and expansion ordering. The [measured report](docs/capsule_generation_report.md) and [interactive comparison](docs/capsule_generation_comparison.html) compare only capsule-restricted arms with the same frozen BF16 LAYA plans.
+
+This is a native MetaQA symbolic construction diagnostic. It does not measure LLM-generated answers or document QA, and it leaves production defaults unchanged. Install the optional community-detection dependency in the LAYA environment with `python -m pip install -e ".[capsule-study]"`; the report provides complete run commands and artifact requirements.
+
+Read [the findings and recommendation](docs/capsule_generation_findings.md) for the verified quality/cost tradeoffs and the effective equivalence of two nominal arms.
+
