@@ -79,3 +79,7 @@ The generic capsule framework has not achieved 80% relative accuracy retention a
 ```
 powershell.exe -ExecutionPolicy Bypass -File "./Start-Studio.ps1" -StartOllama
 ```
+## Finalized LAYA experiments
+
+See [the finalization record](docs/laya_finalization.md) for the selected native relationship-path checkpoint, the separate mixed-data experiment, reproduction requirements and validation. LAYA is opt-in; documented document-transfer failures and the mixed-data construction shortcut remain explicit.
+
