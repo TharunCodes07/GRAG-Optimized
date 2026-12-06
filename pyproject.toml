@@ -11,6 +11,11 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.optional-dependencies]
+capsule-study = [
+    "networkx==3.7",
+    "numpy>=1.26.0",
+]
+
 datasets = [
     "datasets>=2.20.0",
     "tzdata>=2024.1",
