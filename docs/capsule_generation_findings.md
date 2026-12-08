@@ -6,11 +6,15 @@ The subagent implemented and ran the predeclared 16-configuration workflow. All 
 
 ## What the locked test establishes
 
-| Capsule generation | Top-8 EM | Top-8 F1 | Mean selected facts | F1 with at most 1,000 selected facts |
-|---|---:|---:|---:|---:|
-| Current bounded construction | 43.44% | 53.97% | 345 | 54.54% |
-| Label propagation + common capsule builder | 46.11% | 57.15% | 296 | 58.36% |
-| Current partitioner + radius 3 + boundary allowance 0.30 | 48.44% | 62.61% | 1,039 | 61.58% |
+| Capsule generation | Top-8 F1 | Selected facts | Retrieval p50 / p95 ms | Planning + retrieval p50 / p95 ms | Mean offline build s | F1 under 1,000-edge cap |
+|---|---:|---:|---:|---:|---:|---:|
+| Current bounded construction | 53.97% | 345 | 3.53 / 4.96 | 31.49 / 46.87 | 26.43 | 54.54% |
+| Label propagation + common builder | 57.15% | 296 | 3.27 / 5.36 | 31.45 / 46.74 | 31.55 | 58.36% |
+| Radius 3 + boundary allowance 0.30 | 62.61% | 1039 | 4.06 / 5.52 | 32.22 / 48.13 | 59.95 | 61.58% |
+
+**Latency scope:** retrieval covers measured routing, capsule selection and graph execution. Planning + retrieval adds the recorded question-specific LAYA planning time (candidate creation, packing and inference) to each retrieval observation before computing percentiles. These are reconstructed totals from separately measured components, not a new sequential end-to-end benchmark. Loading, construction, semantic embeddings, R-GCN and LLM generation are excluded. The same planning measurements are reused across approaches. Offline construction is shown separately.
+
+LAYA planning alone has a TEST median of **27.75 ms** and p95 of **43.67 ms**. Including it, top-8 query medians are **31.49 ms**, **31.45 ms** and **32.22 ms** for reference, label propagation and radius-3/boundary-0.30 respectively. The stronger quality setting adds about **0.73 ms** to the reconstructed median. The label-propagation/reference timing difference is too small to establish a reliable speed advantage on this shared laptop. The [full report](capsule_generation_report.md#latency-for-every-approach) gives mean, median and p95 latency for **all 16 named configurations under both budgets**; the interactive comparison can switch between latency and selected-fact cost.
 
 The deeper/wider-boundary configuration gains **8.64 F1 percentage points**, with a descriptive paired 95% question-bootstrap interval of **[5.17, 12.15]**. It exposes about three times as many facts at top-8. Under the common 1,000-fact ceiling, the gain remains **7.04 points [3.74, 10.47]**, at 986 versus 946 realized facts. This is a common ceiling, not perfectly identical work.
 
@@ -36,6 +40,6 @@ Keep the current production defaults pending validation with the intended semant
 
 ## Verification
 
-The complete regression suite passes: **108 passed, 3 skipped** (optional local tokenizer assets are absent in this checkout). Independent checks reproduced every reported development/test aggregate from raw records, verified unique question/variant/seed/budget tuples, confirmed 1,000-edge limits and zero execution truncations, and matched the final script to its protocol hash. The final test has zero exact-ID overlap with 3,611 known historical evaluation IDs. No identical question text occurs across the two sampled splits. Source audits do not establish absence from unavailable histories or all historical wording duplicates.
+The complete regression suite passes: **110 passed, 3 skipped** (optional local tokenizer assets are absent in this checkout). Independent checks reproduced every reported development/test aggregate from raw records, verified unique question/variant/seed/budget tuples, confirmed 1,000-edge limits and zero execution truncations, and matched the final script to its protocol hash. The final test has zero exact-ID overlap with 3,611 known historical evaluation IDs. No identical question text occurs across the two sampled splits. Source audits do not establish absence from unavailable histories or all historical wording duplicates.
 
-The same trained BF16 LAYA decisions are reused across arms. Semantic embeddings and R-GCN are disabled; traversal uses selected capsule facts only. Reported query times exclude cached LAYA inference and LLM generation. The model cache remains local; reproduction requires the pinned base plus the selected trained delta documented in [the finalization record](laya_finalization.md).
+The same trained BF16 LAYA decisions are reused across arms. Semantic embeddings and R-GCN are disabled; traversal uses selected capsule facts only. Retrieval-only times exclude LAYA planning; the reconstructed planning + retrieval columns include its recorded cost. All query times exclude LLM generation. The model cache remains local; reproduction requires the pinned base plus the selected trained delta documented in [the finalization record](laya_finalization.md).

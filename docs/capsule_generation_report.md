@@ -41,14 +41,61 @@ The 16-arm matrix varies partition algorithm/resolution, anchors, radius, size, 
 
 Finalists: reference, label_propagation, radius3_boundary30.
 
-| Budget | Variant | EM | F1 | Answer recall | Annotated complete support | Selected edges | Query p50 / p95 ms |
-|---|---|---:|---:|---:|---:|---:|---:|
-| top8 | reference | 43.44% | 53.97% | 53.18% | 53.22% | 345 | 3.53 / 4.96 |
-| top8 | label_propagation | 46.11% | 57.15% | 55.94% | 56.00% | 296 | 3.27 / 5.36 |
-| top8 | radius3_boundary30 | 48.44% | 62.61% | 60.79% | 59.89% | 1039 | 4.06 / 5.52 |
-| edge1000 | reference | 43.67% | 54.54% | 53.69% | 53.44% | 946 | 3.77 / 5.23 |
-| edge1000 | label_propagation | 46.56% | 58.36% | 57.04% | 56.56% | 911 | 3.50 / 5.59 |
-| edge1000 | radius3_boundary30 | 47.89% | 61.58% | 59.69% | 59.00% | 986 | 4.43 / 5.97 |
+| Budget | Variant | EM | F1 | Answer recall | Annotated complete support | Selected edges | Retrieval p50 / p95 ms | Planning + retrieval p50 / p95 ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| top8 | reference | 43.44% | 53.97% | 53.18% | 53.22% | 345 | 3.53 / 4.96 | 31.49 / 46.87 |
+| top8 | label_propagation | 46.11% | 57.15% | 55.94% | 56.00% | 296 | 3.27 / 5.36 | 31.45 / 46.74 |
+| top8 | radius3_boundary30 | 48.44% | 62.61% | 60.79% | 59.89% | 1039 | 4.06 / 5.52 | 32.22 / 48.13 |
+| edge1000 | reference | 43.67% | 54.54% | 53.69% | 53.44% | 946 | 3.77 / 5.23 | 31.76 / 47.06 |
+| edge1000 | label_propagation | 46.56% | 58.36% | 57.04% | 56.56% | 911 | 3.50 / 5.59 | 31.64 / 46.97 |
+| edge1000 | radius3_boundary30 | 47.89% | 61.58% | 59.69% | 59.00% | 986 | 4.43 / 5.97 | 32.59 / 48.55 |
+
+## Latency for every approach
+
+Retrieval is measured routing, capsule-union selection and restricted graph execution. LAYA planning includes candidate creation, packing and model inference. Planning + retrieval adds the recorded planning time to each paired query measurement, then computes the mean and percentiles over those sums. It is a reconstructed sequential cost, not a fresh end-to-end measurement. Loading, offline construction, semantic embeddings and LLM generation are excluded. The same recorded planning times are reused across configurations; repeated seeds do not create independent planner measurements. Build time is reported separately. Tiny timing differences on the shared laptop do not establish a reliable speed advantage.
+
+### Development: top8
+
+| Approach | F1 | Retrieval mean / p50 / p95 ms | Planning + retrieval mean / p50 / p95 ms | Mean build seconds |
+|---|---:|---:|---:|---:|
+| reference | 54.66% | 3.15 / 3.15 / 4.30 | 32.36 / 29.74 / 42.46 | 26.43 |
+| louvain | 55.76% | 3.27 / 3.32 / 4.61 | 32.48 / 29.85 / 43.02 | 23.70 |
+| louvain_r05 | 55.63% | 3.16 / 3.06 / 4.94 | 32.37 / 29.75 / 43.14 | 29.55 |
+| louvain_r2 | 54.65% | 4.02 / 4.16 / 5.26 | 33.23 / 30.69 / 43.75 | 20.21 |
+| label_propagation | 56.31% | 3.35 / 3.22 / 5.28 | 32.57 / 29.92 / 42.87 | 31.55 |
+| degree_anchor | 54.65% | 3.24 / 3.29 / 4.33 | 32.46 / 29.84 / 42.89 | 24.24 |
+| radius1 | 47.35% | 8.24 / 6.74 / 18.74 | 37.45 / 35.60 / 51.74 | 10.14 |
+| radius3 | 58.12% | 3.88 / 3.80 / 5.43 | 33.10 / 30.55 / 43.35 | 58.99 |
+| small | 55.00% | 2.84 / 2.62 / 4.44 | 32.05 / 29.42 / 42.70 | 24.81 |
+| large | 56.90% | 4.07 / 4.15 / 5.36 | 33.29 / 30.71 / 43.32 | 25.96 |
+| boundary0 | 24.90% | 15.35 / 15.30 / 24.11 | 44.57 / 43.33 / 58.45 | 7.99 |
+| boundary30 | 56.90% | 4.13 / 4.18 / 5.47 | 33.34 / 30.75 / 43.32 | 26.27 |
+| ordinary_bfs | 51.29% | 3.70 / 3.66 / 5.37 | 32.91 / 30.29 / 43.30 | 22.21 |
+| louvain_degree | 56.70% | 3.37 / 3.41 / 4.72 | 32.59 / 29.92 / 42.72 | 21.59 |
+| louvain_radius3 | 60.84% | 4.16 / 4.12 / 5.83 | 33.37 / 30.88 / 43.39 | 53.04 |
+| radius3_boundary30 | 62.02% | 4.67 / 4.13 / 5.63 | 33.88 / 30.78 / 44.41 | 59.95 |
+
+### Development: edge1000
+
+| Approach | F1 | Retrieval mean / p50 / p95 ms | Planning + retrieval mean / p50 / p95 ms | Mean build seconds |
+|---|---:|---:|---:|---:|
+| reference | 56.06% | 3.38 / 3.39 / 4.54 | 32.59 / 29.99 / 42.68 | 26.43 |
+| louvain | 57.30% | 3.50 / 3.56 / 4.86 | 32.71 / 30.08 / 43.22 | 23.70 |
+| louvain_r05 | 56.70% | 3.38 / 3.28 / 5.21 | 32.59 / 29.96 / 43.29 | 29.55 |
+| louvain_r2 | 55.58% | 4.27 / 4.42 / 5.53 | 33.48 / 30.95 / 44.01 | 20.21 |
+| label_propagation | 57.47% | 3.58 / 3.44 / 5.53 | 32.79 / 30.16 / 43.03 | 31.55 |
+| degree_anchor | 56.00% | 3.49 / 3.54 / 4.62 | 32.70 / 30.08 / 43.11 | 24.24 |
+| radius1 | 48.55% | 8.30 / 6.81 / 18.79 | 37.52 / 35.66 / 51.80 | 10.14 |
+| radius3 | 58.59% | 4.22 / 4.14 / 5.81 | 33.44 / 30.90 / 43.65 | 58.99 |
+| small | 56.25% | 3.02 / 2.80 / 4.62 | 32.23 / 29.61 / 42.96 | 24.81 |
+| large | 57.49% | 4.40 / 4.48 / 5.71 | 33.61 / 31.03 / 43.64 | 25.96 |
+| boundary0 | 25.38% | 15.53 / 15.49 / 24.34 | 44.74 / 43.51 / 58.53 | 7.99 |
+| boundary30 | 57.49% | 4.45 / 4.51 / 5.83 | 33.67 / 31.10 / 43.66 | 26.27 |
+| ordinary_bfs | 52.32% | 3.93 / 3.90 / 5.62 | 33.14 / 30.54 / 43.55 | 22.21 |
+| louvain_degree | 58.11% | 3.61 / 3.65 / 5.02 | 32.82 / 30.18 / 42.98 | 21.59 |
+| louvain_radius3 | 61.12% | 4.53 / 4.47 / 6.29 | 33.74 / 31.24 / 43.65 | 53.04 |
+| radius3_boundary30 | 61.00% | 5.05 / 4.51 / 6.09 | 34.26 / 31.16 / 44.84 | 59.95 |
+
 
 ### Paired test differences against reference
 

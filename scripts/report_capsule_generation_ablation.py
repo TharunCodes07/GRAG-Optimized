@@ -7,6 +7,23 @@ from pathlib import Path
 import statistics
 
 
+def latency_summary(records):
+    """Summarize paired recorded components, not sums of marginal percentiles."""
+    import numpy as np
+    if not records:
+        raise ValueError('Cannot summarize an empty latency sample')
+    retrieval = np.array([r['query_ms'] for r in records], dtype=float)
+    planning = np.array([r['fixed_planner_ms'] for r in records], dtype=float)
+    if not np.isfinite([retrieval, planning]).all() or (retrieval < 0).any() or (planning < 0).any():
+        raise ValueError('Latency components must be finite and nonnegative')
+    result = {'n_observations': len(records)}
+    for name, values in (('retrieval', retrieval), ('planning', planning),
+                         ('planning_plus_retrieval', retrieval + planning)):
+        result[name] = dict(mean_ms=float(values.mean()),
+            p50_ms=float(np.percentile(values, 50)), p95_ms=float(np.percentile(values, 95)))
+    return result
+
+
 def paired_interval(records, variant, budget, metric, seed=701):
     import numpy as np
     by_variant=defaultdict(lambda:defaultdict(list))
@@ -34,6 +51,21 @@ def report(source, docs):
           and r['seed'] in result['protocol']['construction_seeds']]
     expected=len(test_ids)*len(result['finalists'])*len(result['protocol']['construction_seeds'])*2
     assert len(rows)==expected and len({(r['id'],r['variant'],r['seed'],r['budget']) for r in rows})==expected
+    dev_rows=[]
+    for name in result['dev']:
+        for seed in result['protocol']['construction_seeds']:
+            path=source/f'dev_{name}_{seed}.jsonl'
+            dev_rows.extend(json.loads(line) for line in path.read_text().splitlines())
+    dev_ids=set(result['protocol']['dev_ids'])
+    assert all(r['id'] in dev_ids and r['split']=='dev' for r in dev_rows)
+    expected_dev=len(dev_ids)*len(result['dev'])*len(result['protocol']['construction_seeds'])*2
+    assert len(dev_rows)==expected_dev and len({(r['id'],r['variant'],r['seed'],r['budget']) for r in dev_rows})==expected_dev
+    result['latency'] = dict(
+        method='Recorded per-question LAYA planning plus separately measured routing, union selection and execution. Combined mean/percentiles are calculated from each paired sum; this is reconstructed, not a fresh sequential end-to-end benchmark. No loading, construction, LLM, semantic embeddings or R-GCN time.',
+        dev={name:{budget:latency_summary([r for r in dev_rows if r['variant']==name and r['budget']==budget])
+            for budget in ('top8','edge1000')} for name in result['dev']},
+        test={name:{budget:latency_summary([r for r in rows if r['variant']==name and r['budget']==budget])
+            for budget in ('top8','edge1000')} for name in result['finalists']})
     result['paired_test_intervals']={name:{budget:{metric:paired_interval(rows,name,budget,metric)
         for metric in ('em','f1','recall','annotated_support_recall')} for budget in ('top8','edge1000')} for name in result['finalists']}
     result['test_by_hop']={name:{budget:{str(hop):aggregate([r for r in rows if r['variant']==name
@@ -105,12 +137,29 @@ def report(source, docs):
         builds=[b for b in result['builds'] if b['variant']==name]
         lines.append(f"| {name} | {100*value['top8']['f1']:.2f}% | {100*value['edge1000']['f1']:.2f}% | {value['top8']['selected_edges']:.0f} | {statistics.mean(b['seconds'] for b in builds):.2f} | {statistics.mean(b['capsules'] for b in builds):.0f} |")
     lines.extend(['','## Locked test results','',f"Finalists: {', '.join(result['finalists'])}.",'',
-        '| Budget | Variant | EM | F1 | Answer recall | Annotated complete support | Selected edges | Query p50 / p95 ms |',
-        '|---|---|---:|---:|---:|---:|---:|---:|'])
+        '| Budget | Variant | EM | F1 | Answer recall | Annotated complete support | Selected edges | Retrieval p50 / p95 ms | Planning + retrieval p50 / p95 ms |',
+        '|---|---|---:|---:|---:|---:|---:|---:|---:|'])
     for budget in ('top8','edge1000'):
         for name,values in result['test'].items():
             v=values[budget]
-            lines.append(f"| {budget} | {name} | {v['em']*100:.2f}% | {v['f1']*100:.2f}% | {v['recall']*100:.2f}% | {v['annotated_complete_support']*100:.2f}% | {v['selected_edges']:.0f} | {v['query_p50_ms']:.2f} / {v['query_p95_ms']:.2f} |")
+            latency=result['latency']['test'][name][budget]['planning_plus_retrieval']
+            lines.append(f"| {budget} | {name} | {v['em']*100:.2f}% | {v['f1']*100:.2f}% | {v['recall']*100:.2f}% | {v['annotated_complete_support']*100:.2f}% | {v['selected_edges']:.0f} | {v['query_p50_ms']:.2f} / {v['query_p95_ms']:.2f} | {latency['p50_ms']:.2f} / {latency['p95_ms']:.2f} |")
+    lines.extend(['','## Latency for every approach','',
+        'Retrieval is measured routing, capsule-union selection and restricted graph execution. LAYA planning includes candidate creation, packing and model inference. '
+        'Planning + retrieval adds the recorded planning time to each paired query measurement, then computes the mean and percentiles over those sums. '
+        'It is a reconstructed sequential cost, not a fresh end-to-end measurement. Loading, offline construction, semantic embeddings and LLM generation are excluded. '
+        'The same recorded planning times are reused across configurations; repeated seeds do not create independent planner measurements. '
+        'Build time is reported separately. Tiny timing differences on the shared laptop do not establish a reliable speed advantage.',''])
+    for budget in ('top8','edge1000'):
+        lines.extend([f'### Development: {budget}','',
+            '| Approach | F1 | Retrieval mean / p50 / p95 ms | Planning + retrieval mean / p50 / p95 ms | Mean build seconds |',
+            '|---|---:|---:|---:|---:|'])
+        for name in result['dev']:
+            t=result['latency']['dev'][name][budget]
+            a=t['retrieval'];b=t['planning_plus_retrieval']
+            build_seconds=statistics.mean(x['seconds'] for x in result['builds'] if x['variant']==name)
+            lines.append(f"| {name} | {result['dev'][name][budget]['f1']*100:.2f}% | {a['mean_ms']:.2f} / {a['p50_ms']:.2f} / {a['p95_ms']:.2f} | {b['mean_ms']:.2f} / {b['p50_ms']:.2f} / {b['p95_ms']:.2f} | {build_seconds:.2f} |")
+        lines.append('')
     lines.extend(['','### Paired test differences against reference','',
         'Intervals resample the 300 paired questions after averaging the three seed observations within each question (10,000 bootstrap draws). '
         'These are descriptive, unadjusted 95% intervals for the locked finalists; they do not correct for multiple DEV comparisons.','',
@@ -164,30 +213,35 @@ def report(source, docs):
         'python -m pytest -q tests/test_capsule_generation_ablation.py','```',''])
     (docs/'capsule_generation_report.md').write_text('\n'.join(lines),encoding='utf8')
     # Transparent outer frame and theme-variable colors for the inline renderer.
-    payload=json.dumps(dict(dev=result['dev'],test=result['test'],intervals=result['paired_test_intervals']))
+    payload=json.dumps(dict(dev=result['dev'],test=result['test'],intervals=result['paired_test_intervals'],
+        latency=result['latency'],builds={name:statistics.mean(x['seconds'] for x in result['builds'] if x['variant']==name)
+            for name in result['dev']}))
     html='''<!doctype html><meta charset="utf-8"><style>
     :root{color-scheme:light dark}body{font:15px var(--font-sans,system-ui);background:transparent;color:var(--foreground);padding:0;margin:0}
     h2{font-size:19px}p{line-height:1.55}.note{color:var(--muted-foreground)}
     select{font:inherit;padding:7px;border-radius:7px;border:1px solid var(--border);background:var(--background);color:inherit}
     svg{width:100%;height:330px;overflow:visible}.axis{stroke:var(--border)}text{fill:var(--muted-foreground);font:16px var(--font-sans,system-ui)}.panel{padding:18px 0;border-top:1px solid var(--border)}
-    #deltas svg{height:240px}table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;padding:7px;border-bottom:1px solid var(--border)}
+    #deltas svg{height:240px}#table{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:670px;font-size:13px}td,th{text-align:left;padding:7px;border-bottom:1px solid var(--border)}
     </style><p class="note">16 DEV variants · 300 unique TEST questions · 3 construction seeds · symbolic answers · strict capsule scope</p>
     <label>Retrieval budget <select id="budget"><option value="top8">Top 8 capsules</option><option value="edge1000">At most 1,000 unique selected edges</option></select></label>
-    <section class="panel"><h2>Development: answer quality versus selected facts</h2><p class="note">Each point is one configuration, averaged across the same questions and seeds. Hover for its name and values.</p><div id="scatter"></div></section>
+    <section class="panel"><h2>Development: answer quality versus query cost</h2><label>Compare <select id="cost"><option value="planning_plus_retrieval">Planning + retrieval median (ms)</option><option value="retrieval">Retrieval-only median (ms)</option><option value="facts">Mean selected facts</option></select></label><p class="note">Each point is one configuration. Hover for its name and values. Planning + retrieval uses paired sums of separately recorded components; excludes model loading and LLM generation.</p><div id="scatter"></div></section>
     <section class="panel"><h2>Locked TEST finalists: paired F1 change from reference</h2><p class="note">Percentage points with descriptive 95% question-bootstrap intervals. Seeds are averaged within each question before resampling.</p><div id="deltas"></div><div id="table"></div></section>
-    <p class="note">Exact-seed router; semantic embeddings and R-GCN disabled. Cached LAYA inference is held fixed. Native construction diagnostic: no generated-answer, document-QA or end-to-end speedup claim.</p><script>
+    <p class="note">All latency is in milliseconds; build cost is offline seconds. The same recorded LAYA planning time is reused across approaches. Differences below a millisecond are descriptive on this shared laptop. Exact-seed router; semantic embeddings and R-GCN disabled. No LLM generation or fresh end-to-end benchmark.</p><script>
     const D=PAYLOAD;
-    function draw(){const b=document.getElementById('budget').value,dev=Object.entries(D.dev),maxX=Math.max(...dev.map(([n,v])=>v[b].selected_edges))*1.12,maxY=Math.max(...dev.map(([n,v])=>v[b].f1*100))*1.15;
-    let s='<svg viewBox="0 0 920 330" role="img" aria-label="Development F1 versus selected edge cost"><line class="axis" x1="60" y1="280" x2="880" y2="280"/><line class="axis" x1="60" y1="20" x2="60" y2="280"/>';
-    for(let i=0;i<=4;i++){let x=60+i*205,y=280-i*65;s+=`<text x="${x}" y="303" text-anchor="middle">${Math.round(maxX*i/4)}</text><text x="48" y="${y+4}" text-anchor="end">${(maxY*i/4).toFixed(0)}%</text>`;}
-    for(const[n,v]of dev){let x=60+820*v[b].selected_edges/maxX,y=280-260*v[b].f1*100/maxY;let color=n==='reference'?'var(--chart-3)':n.startsWith('louvain')?'var(--chart-2)':'var(--chart-1)';s+=`<circle cx="${x}" cy="${y}" r="6" fill="${color}" opacity=".88"><title>${n}: ${(v[b].f1*100).toFixed(2)}% F1; ${v[b].selected_edges.toFixed(0)} edges</title></circle>`;}
-    s+='<text x="470" y="328" text-anchor="middle">Mean unique selected facts →</text><text x="65" y="13">F1 ↑</text></svg>';document.getElementById('scatter').innerHTML=s;
+    function draw(){const b=document.getElementById('budget').value,cost=document.getElementById('cost').value,dev=Object.entries(D.dev);
+    const value=(n,v)=>cost==='facts'?v[b].selected_edges:D.latency.dev[n][b][cost].p50_ms,values=dev.map(([n,v])=>value(n,v)),span=Math.max(.1,Math.max(...values)-Math.min(...values));
+    const minX=cost==='facts'?0:Math.max(0,Math.min(...values)-span*.15),maxX=Math.max(...values)+(cost==='facts'?Math.max(...values)*.12:span*.15),maxY=Math.max(...dev.map(([n,v])=>v[b].f1*100))*1.15;
+    const label=cost==='facts'?'Mean unique selected facts':cost==='retrieval'?'Measured retrieval median (ms)':'Reconstructed planning + retrieval median (ms)';
+    let s='<svg viewBox="0 0 920 330" role="img" aria-label="Development F1 versus selected query cost"><line class="axis" x1="60" y1="280" x2="880" y2="280"/><line class="axis" x1="60" y1="20" x2="60" y2="280"/>';
+    for(let i=0;i<=4;i++){let x=60+i*205,y=280-i*65,tick=minX+(maxX-minX)*i/4;s+=`<text x="${x}" y="303" text-anchor="middle">${cost==='facts'?Math.round(tick):tick.toFixed(2)}</text><text x="48" y="${y+4}" text-anchor="end">${(maxY*i/4).toFixed(0)}%</text>`;}
+    for(const[n,v]of dev){let x=60+820*(value(n,v)-minX)/(maxX-minX),y=280-260*v[b].f1*100/maxY;let color=n==='reference'?'var(--chart-3)':n.startsWith('louvain')?'var(--chart-2)':'var(--chart-1)';s+=`<circle cx="${x}" cy="${y}" r="6" fill="${color}" opacity=".88"><title>${n}: ${(v[b].f1*100).toFixed(2)}% F1; ${value(n,v).toFixed(2)} ${cost==='facts'?'facts':'ms'}; ${D.builds[n].toFixed(2)}s build</title></circle>`;}
+    s+=`<text x="470" y="328" text-anchor="middle">${label} →</text><text x="65" y="13">F1 ↑</text></svg>`;document.getElementById('scatter').innerHTML=s;
     const names=Object.keys(D.test),ints=names.map(n=>D.intervals[n][b].f1),bound=Math.max(1,...ints.flatMap(v=>[Math.abs(v.low*100),Math.abs(v.high*100)]))*1.2;let x=v=>500+320*v/bound;
     s=`<svg viewBox="0 0 920 ${names.length*49+45}" role="img" aria-label="Paired test F1 differences"><line class="axis" x1="500" y1="5" x2="500" y2="${names.length*49}"/>`;
     names.forEach((n,i)=>{let v=ints[i],y=25+i*49;s+=`<text x="5" y="${y+4}">${n}</text><line x1="${x(v.low*100)}" y1="${y}" x2="${x(v.high*100)}" y2="${y}" stroke="var(--chart-1)" stroke-width="3"/><circle cx="${x(v.delta*100)}" cy="${y}" r="6" fill="var(--chart-1)"/><text x="850" y="${y+4}" text-anchor="end">${(v.delta*100).toFixed(2)} pp</text>`;});
     s+=`<text x="500" y="${names.length*49+25}" text-anchor="middle">0 = reference · left lower F1 · right higher F1</text></svg>`;document.getElementById('deltas').innerHTML=s;
-    document.getElementById('table').innerHTML='<table><thead><tr><th>Finalist</th><th>TEST EM</th><th>TEST F1</th><th>Selected facts</th><th>Annotated complete support</th></tr></thead><tbody>'+names.map(n=>{let v=D.test[n][b];return `<tr><td>${n}</td><td>${(v.em*100).toFixed(1)}%</td><td>${(v.f1*100).toFixed(1)}%</td><td>${v.selected_edges.toFixed(0)}</td><td>${(v.annotated_complete_support*100).toFixed(1)}%</td></tr>`}).join('')+'</tbody></table>';
-    }document.getElementById('budget').addEventListener('change',draw);draw();</script>'''.replace('PAYLOAD',payload)
+    document.getElementById('table').innerHTML='<table><thead><tr><th>Finalist</th><th>TEST EM</th><th>TEST F1</th><th>Retrieval p50 / p95 ms</th><th>Planning + retrieval p50 / p95 ms</th><th>Mean build s</th></tr></thead><tbody>'+names.map(n=>{let v=D.test[n][b],t=D.latency.test[n][b],a=t.retrieval,z=t.planning_plus_retrieval;return `<tr><td>${n}</td><td>${(v.em*100).toFixed(1)}%</td><td>${(v.f1*100).toFixed(1)}%</td><td>${a.p50_ms.toFixed(2)} / ${a.p95_ms.toFixed(2)}</td><td>${z.p50_ms.toFixed(2)} / ${z.p95_ms.toFixed(2)}</td><td>${D.builds[n].toFixed(2)}</td></tr>`}).join('')+'</tbody></table>';
+    }document.getElementById('budget').addEventListener('change',draw);document.getElementById('cost').addEventListener('change',draw);draw();</script>'''.replace('PAYLOAD',payload)
     (docs/'capsule_generation_comparison.html').write_text(html,encoding='utf8')
 
 
