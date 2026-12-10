@@ -352,6 +352,7 @@ def main():
                                out, BASE_BUDGETS, ('index', 'plan_aware', 'rel_diverse'),
                                counts, header, 'screen', rel_map)
             agg = aggregate_records(records, name, 42, 'dev')
+            agg['variant'], agg['split'], agg['seed'] = name, 'dev', 42
             all_aggregates.append(agg)
             print(json.dumps(dict(event='dev_screen', variant=name,
                                   top8_f1=round(agg.get(('top8', 'index'), {}).get('f1', 0), 4),
@@ -372,13 +373,14 @@ def main():
                                    out, BASE_BUDGETS, ('index', 'plan_aware', 'rel_diverse'),
                                    counts, header, 'test', rel_map)
                 agg = aggregate_records(records, name, seed, 'test')
+                agg['variant'], agg['split'], agg['seed'] = name, 'test', seed
                 all_aggregates.append(agg)
                 if name in args.token12000 and seed == 42:
                     recs12k = evaluate(graph, index, test, predictions['rows'], variant, seed, 'test',
                                         out, ('token12000',), ('index',),
                                         counts, header, 'token12000', rel_map)
                     agg12k = aggregate_records(recs12k, name, seed, 'test')
-                    agg12k['variant'] = name
+                    agg12k['variant'], agg12k['split'], agg12k['seed'] = name, 'test', seed
                     all_aggregates.append(agg12k)
                     print(json.dumps(dict(event='token12000', variant=name,
                                           f1=round(agg12k.get(('token12000', 'index'), {}).get('f1', 0), 4),
