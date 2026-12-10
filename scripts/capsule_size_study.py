@@ -52,6 +52,8 @@ VARIANTS = [
     # Anchors reused verbatim from the prior study (identical config -> cache reuse).
     Variant('reference'),
     Variant('radius3_boundary30', hops=3, boundary_allowance=.30),
+    Variant('deep_h5_900_3200b30', hops=5, nodes=900, edges=3200, boundary_allowance=.30),
+    Variant('deep_h6_1200_4300b30', hops=6, nodes=1200, edges=4300, boundary_allowance=.30),
 ]
 VARIANT_BY_NAME = {v.name: v for v in VARIANTS}
 DEV_SCREEN = [v.name for v in VARIANTS]          # dev, seed 42
