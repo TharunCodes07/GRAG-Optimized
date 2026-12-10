@@ -77,3 +77,29 @@ Two-line change at the serving path:
 Remaining known weak spot: 3-hop (35.0%) — multi-hop path composition is still hard for
 the 1-step-graceful reader; a next step would let the graceful reader take 2-step
 compositions (still delivered-facts-only, no gold).
+
+## Deep campaign (accuracy push, latency allowed to grow)
+
+Predeclared design (`scripts/capsule_deep_campaign.py`): 4 delivery arms
+(radius3_boundary30, louvain_radius3, deep_h4_750_2700b30, size_1000_3600b30) x 2 token
+budgets (12k, new 24k condition) x 3 readers (plain, graceful, **repair**: dead-end repair -
+when a LAYA plan step finds no delivered fact, beam over every delivered relation at the
+frontier; never empty-set). Dev-selected top-2, one locked test read.
+
+Dev ranking winners: **deep_h4_750 / 24k / repair** (0.7176) and **size_1000 / 24k / repair**
+(0.7071). Locked test (300 frozen):
+
+| System | p50 latency | 1-hop | 2-hop | 3-hop | overall reader F1 | EM |
+|---|---:|---:|---:|---:|---:|---:|
+| MS-GraphRAG standard | 1,073 ms | 81.4% | 32.6% | 5.6% | 39.9% | 33.3% |
+| MS-GraphRAG anchored | 1,148 ms | 82.4% | 32.6% | 5.6% | 40.2% | 33.3% |
+| Capsule radius3 (original) | 6 ms | 75.0% | 75.5% | 24.8% | 60.8% | 49.0% |
+| Capsule fixed (cap24 + graceful, 12k) | 5.6 ms | 81.4% | 82.3% | 35.0% | 66.2% | 51.0% |
+| **Capsule DEEP (deep_h4_750 / 24k / repair)** | **15.4 ms** | **83.4%** | **83.5%** | **47.1%** | **71.3%** | **54.3%** |
+| Capsule DEEP (size_1000 / 24k / repair) | 11.7 ms | 79.7% | 87.3% | 44.2% | 70.4% | 52.7% |
+
+Findings: (1) **repair reader is the 3-hop lever** (+12pts on 3-hop vs graceful at same
+delivery: rescues plan steps whose intermediate facts the budget dropped); (2) **24k budget is
+the delivery lever** (+2-4pts overall on every arm); (3) deeper arms (h4/1000 nodes) help 3-hop
+most; (4) we now **beat MS-GraphRAG on all three hops** (83.4 > 82.4 best-MS at 1-hop, 83.5 vs
+32.6 at 2-hop, 47.1 vs 5.6 at 3-hop) at ~70x lower latency. Cost of the push: p50 5.6 -> 15.4 ms.
