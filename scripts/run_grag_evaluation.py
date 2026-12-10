@@ -35,6 +35,7 @@ from src.evaluation import (
     write_evaluation_report,
 )
 from src.g_rag import GraphRAG, GraphRAGConfig
+from src.msgraphrag import MicrosoftGraphRAG, MicrosoftGraphRAGConfig
 from src.optimized_grag import OptimizedGraphRAG, OptimizedGraphRAGConfig
 from src.optimized_grag.models import TrainedStructuralEncoder
 
@@ -295,25 +296,35 @@ def main() -> None:
     cache = EvaluationCache(root=args.evaluation_cache)
     runner = CachedEvaluationRunner(cache=cache, max_workers=args.max_workers)
     systems = (
-        ["normal_grag", "optimized_grag"] if args.system == "both" else [args.system]
+        ["msgraphrag", "optimized_grag"] if args.system == "both" else [args.system]
     )
     all_records = []
     all_rows = []
     index_results = {}
     fingerprints = {}
     evaluation_name = str(dataset.get("report_name") or dataset["artifact_name"])
-    vector_index_fingerprint = fingerprint_run(
-        {
-            "corpus": corpus_hash,
-            "embedding_namespace": embedding_adapter.namespace,
-            "chunk_size": asdict(runtime_configs["normal_grag"])["chunk_size"],
-            "chunk_overlap": asdict(runtime_configs["normal_grag"])["chunk_overlap"],
-            "store": "numpy_exact_cosine_v1",
-        }
-    )
-    normal_vector_index_directory = (
-        Path(args.vector_index_cache) / vector_index_fingerprint
-    )
+    unsupported = [s for s in systems if s == "msgraphrag" and dataset["adapter_name"] != "metaqa"]
+    if unsupported:
+        raise ValueError(
+            "msgraphrag has a prebuilt native index for MetaQA only; cannot run on "
+            f"{dataset['adapter_name']}. Use optimized_grag or normal_grag."
+        )
+    if "normal_grag" in systems:
+        vector_index_fingerprint = fingerprint_run(
+            {
+                "corpus": corpus_hash,
+                "embedding_namespace": embedding_adapter.namespace,
+                "chunk_size": asdict(runtime_configs["normal_grag"])["chunk_size"],
+                "chunk_overlap": asdict(runtime_configs["normal_grag"])["chunk_overlap"],
+                "store": "numpy_exact_cosine_v1",
+            }
+        )
+        normal_vector_index_directory = (
+            Path(args.vector_index_cache) / vector_index_fingerprint
+        )
+    else:
+        vector_index_fingerprint = None
+        normal_vector_index_directory = None
     query_embeddings_precached = False
 
     for system in systems:
@@ -448,13 +459,17 @@ def main() -> None:
         "bundle_fingerprint": bundle_hash,
         "corpus_fingerprint": corpus_hash,
         "source_fingerprint": source_hash,
-        "normal_vector_index": {
-            "fingerprint": vector_index_fingerprint,
-            "directory": str(normal_vector_index_directory),
-            "manifest": _read_json_object(
-                normal_vector_index_directory / "manifest.json"
-            ),
-        },
+        "normal_vector_index": (
+            {
+                "fingerprint": vector_index_fingerprint,
+                "directory": str(normal_vector_index_directory),
+                "manifest": _read_json_object(
+                    normal_vector_index_directory / "manifest.json"
+                ),
+            }
+            if "normal_grag" in systems
+            else {"fingerprint": None, "directory": None, "manifest": {}},
+        ),
         "run_fingerprints": fingerprints,
         "index": index_results,
     }
@@ -483,8 +498,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dataset", choices=sorted(DATASETS), required=True)
     parser.add_argument(
         "--system",
-        choices=("both", "normal_grag", "optimized_grag"),
+        choices=("both", "msgraphrag", "normal_grag", "optimized_grag"),
         default="both",
+        help="Default comparison is msgraphrag (official Microsoft Local Search "
+        "baseline, prebuilt native index) vs optimized_grag. normal_grag is the "
+        "legacy built-in baseline, retained for opt-in only.",
     )
     parser.add_argument("--max-questions", type=int)
     parser.add_argument(
@@ -616,6 +634,10 @@ def _build_pipeline(
     llm,
     vector_index_cache=None,
 ):
+    if system == "msgraphrag":
+        # Official Microsoft GraphRAG Local Search via the isolated-venv bridge.
+        # Pre-built shared native index; nothing to build here.
+        return MicrosoftGraphRAG(config=config)
     if system == "normal_grag":
         return GraphRAG(
             graph_store=InMemoryGraphStore(),
@@ -663,6 +685,7 @@ def _retrieval_configs(dataset: dict, max_hops: int) -> dict[str, object]:
         raise ValueError("--max-hops must be at least 1")
     return {
         "normal_grag": replace(dataset["normal_config"], graph_depth=max_hops),
+        "msgraphrag": MicrosoftGraphRAGConfig(),
         "optimized_grag": replace(
             dataset["optimized_config"],
             max_path_length=max_hops,

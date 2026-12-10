@@ -1,0 +1,2 @@
+# Install in .venv-msgraphrag, independently of the capsule/LAYA environment.
+graphrag==3.3.0
