@@ -1,0 +1,353 @@
+{
+ "study": "capsule_size_ablation",
+ "source_files": {
+  "protocol": "artifacts\\cache\\capsule_size_study\\protocol.json",
+  "dev_promotion": "artifacts\\cache\\capsule_size_study\\promotion_report.json",
+  "test_promotion": "artifacts\\cache\\capsule_size_study\\test_promotion_report.json",
+  "builds": "artifacts\\cache\\capsule_size_study\\builds.json",
+  "aggregate": "artifacts\\cache\\capsule_size_study\\aggregate.json"
+ },
+ "protocol_summary": {
+  "dev_unique": 300,
+  "test_unique": 300,
+  "shared_casefolded": 0,
+  "token_budget": 12000,
+  "budgets": [
+   "top8",
+   "top16",
+   "edge1000",
+   "edge2000",
+   "token12000"
+  ],
+  "ranks": [
+   "index",
+   "plan_aware",
+   "rel_diverse"
+  ]
+ },
+ "builds_42": [
+  {
+   "name": "big_degree_anchor",
+   "capsules": 5527,
+   "edge_duplication": 10.045140263066,
+   "seconds": 57.73300730000483,
+   "provenance": "Built by capsule_size_study",
+   "reused_from": null
+  },
+  {
+   "name": "big_degree_anchor",
+   "capsules": 5512,
+   "edge_duplication": 10.004851171333142,
+   "seconds": 55.30841309999232,
+   "provenance": "Built by capsule_size_study",
+   "reused_from": null
+  },
+  {
+   "name": "big_degree_anchor",
+   "capsules": 5543,
+   "edge_duplication": 9.838194170094429,
+   "seconds": 59.30846860000747,
+   "provenance": "Built by capsule_size_study",
+   "reused_from": null
+  },
+  {
+   "name": "deep_h4_500_1800b30",
+   "capsules": 3933,
+   "edge_duplication": 12.506582231095583,
+   "seconds": 147.15431730001,
+   "provenance": "Built by capsule_size_study",
+   "reused_from": null
+  },
+  {
+   "name": "deep_h4_750_2700b30",
+   "capsules": 3794,
+   "edge_duplication": 17.53789955040956,
+   "seconds": 134.65068459999748,
+   "provenance": "Built by capsule_size_study",
+   "reused_from": null
+  },
+  {
+   "name": "deep_h5_500_1800b30",
+   "capsules": 3827,
+   "edge_duplication": 13.668224335338637,
+   "seconds": 148.4613468000025,
+   "provenance": "Built by capsule_size_study",
+   "reused_from": null
+  },
+  {
+   "name": "deep_h5_500_1800b30",
+   "capsules": 3808,
+   "edge_duplication": 13.621480887629692,
+   "seconds": 132.62020420000772,
+   "provenance": "Built by capsule_size_study",
+   "reused_from": null
+  },
+  {
+   "name": "deep_h5_500_1800b30",
+   "capsules": 3857,
+   "edge_duplication": 13.516828117237953,
+   "seconds": 135.7620563999808,
+   "provenance": "Built by capsule_size_study",
+   "reused_from": null
+  },
+  {
+   "name": "radius3_boundary30",
+   "capsules": 6520,
+   "edge_duplication": 8.023638110841551,
+   "seconds": 60.95549950003624,
+   "provenance": "reused capsule_generation build (loaded in place)",
+   "reused_from": "D:\\Coding\\S7\\Final - yr - multi sub\\.worktrees\\laya-final\\artifacts\\cache\\capsule_generation\\build_radius3_boundary30_42.pkl"
+  },
+  {
+   "name": "reference",
+   "capsules": 8102,
+   "edge_duplication": 2.6552347701535295,
+   "seconds": 27.16760169994086,
+   "provenance": "reused capsule_generation build (loaded in place)",
+   "reused_from": "D:\\Coding\\S7\\Final - yr - multi sub\\.worktrees\\laya-final\\artifacts\\cache\\capsule_generation\\build_reference_42.pkl"
+  },
+  {
+   "name": "size_1000_3600b30",
+   "capsules": 4875,
+   "edge_duplication": 14.034600555212831,
+   "seconds": 99.74570860000676,
+   "provenance": "Built by capsule_size_study",
+   "reused_from": null
+  },
+  {
+   "name": "size_500_1800b30",
+   "capsules": 5438,
+   "edge_duplication": 9.994087535591479,
+   "seconds": 67.52569559999392,
+   "provenance": "Built by capsule_size_study",
+   "reused_from": null
+  },
+  {
+   "name": "size_750_2700b30",
+   "capsules": 5187,
+   "edge_duplication": 12.23055008685582,
+   "seconds": 68.91885919999913,
+   "provenance": "Built by capsule_size_study",
+   "reused_from": null
+  },
+  {
+   "name": "size_750_2700b30",
+   "capsules": 5143,
+   "edge_duplication": 12.162704579013692,
+   "seconds": 72.35267950000707,
+   "provenance": "Built by capsule_size_study",
+   "reused_from": null
+  },
+  {
+   "name": "size_750_2700b30",
+   "capsules": 5127,
+   "edge_duplication": 11.781020768207002,
+   "seconds": 68.90903629999957,
+   "provenance": "Built by capsule_size_study",
+   "reused_from": null
+  }
+ ],
+ "dev_ranking": [
+  {
+   "variant": "deep_h5_500_1800b30",
+   "dev_top8_f1": 0.6879779001779156,
+   "dev_edge1000_f1": 0.5943389486171098,
+   "dev_top8_p50_ms": 9.620600001653656,
+   "dev_top8_p95_ms": 13.106259987398516,
+   "dev_top8_selected_edges": 3253.84,
+   "delta_vs_reference_top8": 0.135417,
+   "delta_vs_radius3_top8": 0.075674,
+   "rank": 1,
+   "is_candidate": true
+  },
+  {
+   "variant": "big_degree_anchor",
+   "dev_top8_f1": 0.6879380715306747,
+   "dev_edge1000_f1": 0.635600743229571,
+   "dev_top8_p50_ms": 5.287949999910779,
+   "dev_top8_p95_ms": 7.76869000401348,
+   "dev_top8_selected_edges": 1856.4866666666667,
+   "delta_vs_reference_top8": 0.135378,
+   "delta_vs_radius3_top8": 0.075634,
+   "rank": 2,
+   "is_candidate": true
+  },
+  {
+   "variant": "size_750_2700b30",
+   "dev_top8_f1": 0.6863699601715385,
+   "dev_edge1000_f1": 0.605089829626947,
+   "dev_top8_p50_ms": 7.099949987605214,
+   "dev_top8_p95_ms": 12.937340005009903,
+   "dev_top8_selected_edges": 2654.596666666667,
+   "delta_vs_reference_top8": 0.133809,
+   "delta_vs_radius3_top8": 0.074066,
+   "rank": 3,
+   "is_candidate": true
+  },
+  {
+   "variant": "deep_h4_750_2700b30",
+   "dev_top8_f1": 0.6835683001120715,
+   "dev_edge1000_f1": 0.5846410860851585,
+   "dev_top8_p50_ms": 9.451999998418614,
+   "dev_top8_p95_ms": 13.24315997917438,
+   "dev_top8_selected_edges": 4011.0333333333333,
+   "delta_vs_reference_top8": 0.131008,
+   "delta_vs_radius3_top8": 0.071265,
+   "rank": 4,
+   "is_candidate": false
+  },
+  {
+   "variant": "deep_h4_500_1800b30",
+   "dev_top8_f1": 0.6818653845488634,
+   "dev_edge1000_f1": 0.6105221813633922,
+   "dev_top8_p50_ms": 9.086350008146837,
+   "dev_top8_p95_ms": 13.751265032624366,
+   "dev_top8_selected_edges": 2800.3966666666665,
+   "delta_vs_reference_top8": 0.129305,
+   "delta_vs_radius3_top8": 0.069562,
+   "rank": 5,
+   "is_candidate": false
+  },
+  {
+   "variant": "size_1000_3600b30",
+   "dev_top8_f1": 0.6807924209761942,
+   "dev_edge1000_f1": 0.5509666450636524,
+   "dev_top8_p50_ms": 13.414249988272786,
+   "dev_top8_p95_ms": 21.268045017495762,
+   "dev_top8_selected_edges": 3550.62,
+   "delta_vs_reference_top8": 0.128232,
+   "delta_vs_radius3_top8": 0.068489,
+   "rank": 6,
+   "is_candidate": false
+  },
+  {
+   "variant": "size_500_1800b30",
+   "dev_top8_f1": 0.6731065737710857,
+   "dev_edge1000_f1": 0.6280553162886278,
+   "dev_top8_p50_ms": 5.169299998669885,
+   "dev_top8_p95_ms": 7.587129967578223,
+   "dev_top8_selected_edges": 1849.6133333333332,
+   "delta_vs_reference_top8": 0.120546,
+   "delta_vs_radius3_top8": 0.060803,
+   "rank": 7,
+   "is_candidate": false
+  },
+  {
+   "variant": "radius3_boundary30",
+   "dev_top8_f1": 0.6123037423115805,
+   "dev_edge1000_f1": 0.600209547292207,
+   "dev_top8_p50_ms": 4.182400007266551,
+   "dev_top8_p95_ms": 5.618485019658692,
+   "dev_top8_selected_edges": 1062.2266666666667,
+   "delta_vs_reference_top8": 0.059743,
+   "delta_vs_radius3_top8": 0.0,
+   "rank": 8,
+   "is_candidate": false
+  },
+  {
+   "variant": "reference",
+   "dev_top8_f1": 0.5525604872659365,
+   "dev_edge1000_f1": 0.5659633236923349,
+   "dev_top8_p50_ms": 3.5673999809660017,
+   "dev_top8_p95_ms": 5.135090003022926,
+   "dev_top8_selected_edges": 356.87333333333333,
+   "delta_vs_reference_top8": 0.0,
+   "delta_vs_radius3_top8": -0.059743,
+   "rank": 9,
+   "is_candidate": false
+  }
+ ],
+ "dev_candidates": [
+  "deep_h5_500_1800b30",
+  "big_degree_anchor",
+  "size_750_2700b30"
+ ],
+ "locked_baselines": {
+  "reference": {
+   "top8": 0.5397,
+   "edge1000": 0.5454,
+   "note": "seed-42-only locked read"
+  },
+  "radius3_boundary30": {
+   "top8": 0.6261,
+   "edge1000": 0.6158,
+   "note": "seed-42-only locked read"
+  },
+  "source": "docs/capsule_generation_findings.md"
+ },
+ "test_seeded_index_f1": {
+  "big_degree_anchor": {
+   "edge1000": {
+    "42": 0.6294721254086001,
+    "43": 0.6360405634934468,
+    "44": 0.6182060337034595
+   },
+   "top8": {
+    "42": 0.6583698911754476,
+    "43": 0.6620352160602019,
+    "44": 0.6509383657479026
+   }
+  },
+  "deep_h5_500_1800b30": {
+   "edge1000": {
+    "42": 0.5976637428508152,
+    "43": 0.5943693955734485,
+    "44": 0.60038608465896
+   },
+   "top8": {
+    "42": 0.6611628936073428,
+    "43": 0.6644278176897385,
+    "44": 0.679431159157886
+   }
+  },
+  "size_750_2700b30": {
+   "edge1000": {
+    "42": 0.6001033550834843,
+    "43": 0.6139284949416279,
+    "44": 0.5980803870294911
+   },
+   "top8": {
+    "42": 0.6685694792679842,
+    "43": 0.6782727863742991,
+    "44": 0.658299337819564
+   }
+  }
+ },
+ "token12000": [
+  {
+   "variant": "big_degree_anchor",
+   "tokens_mean": 11801.756666666666,
+   "f1": 0.6284007359140635
+  },
+  {
+   "variant": "deep_h5_500_1800b30",
+   "tokens_mean": 10959.983333333334,
+   "f1": 0.6066429136450804
+  },
+  {
+   "variant": "size_750_2700b30",
+   "tokens_mean": 11733.99,
+   "f1": 0.6069187484803106
+  }
+ ],
+ "test_decision": {
+  "winner": "big_degree_anchor",
+  "rationale": [
+   "big_degree_anchor is the only candidate that beats radius3_boundary30 on BOTH locked test metrics: top8 F1 65.84% seed-42 (mean of seeds 42-44: 65.71%) vs 62.61% (+3.23 pt on seed 42, +3.10 pt on the seed mean) and edge1000 F1 62.95% vs 61.58% (+1.37 pt).",
+   "deep_h5_500_1800b30 and size_750_2700b30 each beat radius3_boundary30 on top8 only (+3.51 pt and +4.25 pt on seed 42) and lose on edge1000 (-1.81 pt and -1.57 pt): neither clears the bar on both metrics.",
+   "All three candidates show test F1 below their dev seed-42 top8 F1 (dev-overfit smell): deep_h5 66.12% vs dev 68.80%, big_degree 65.84% vs dev 68.79%, size_750 66.86% vs dev 68.64% on seed 42; 1.8-3.0 pt gaps, consistent but modest.",
+   "Query p95 ms on test seed 42 did not rise sharply vs dev: deep_h5 13.50 ms (dev 13.11), big_degree 8.85 ms (dev 7.77), size_750 10.76 ms (dev 12.94). Descriptive under concurrent laptop load.",
+   "big_degree_anchor is also the cheapest on selected facts at top8 (1830 seed-42 test vs 3134 deep_h5, 2497 size_750; radius3 locked read exposed ~1039), and its token12000 F1 (62.84%) is the highest of the three at ~11.8k mean context tokens.",
+   "Note: big_degree_anchor still exposes ~75% more top8 facts than the locked radius3_boundary30 read (1830 vs 1039), so the quality gain is bought with a larger fact budget than the current recommended setting; this is recorded, not decided here. The locked baselines were seed-42-only reads; against that read big_degree_anchor's seed-mean top8 (65.71%) still exceeds radius3_boundary30's 62.61%, but it is the LOWEST seed-mean of the three candidates (66.84% size_750, 66.83% deep_h5); the winner decision rests on the both-metrics bar, not on leading top8 across candidates."
+  ],
+  "verification": {
+   "fidelity_spotcheck": [
+    "big_degree_anchor seed 43 test top8 index: recomputed mean F1 0.6620352160602019 from 300 raw rows of test_big_degree_anchor_43_test.jsonl, exact match to aggregate.json scalars.f1.",
+    "deep_h5_500_1800b30 seed 42 token12000: recomputed mean context_tokens 10959.983333333334 from raw rows, exact match to aggregate.json scalars.context_tokens_mean."
+   ],
+   "truncation": "0.0 execution-truncation fraction across all 9 test_*_test.jsonl files (3,600 non-scoring rows each; 32,400 rows total).",
+   "cross_split_leak": "0 of 300 distinct test question IDs appear in any dev_*_screen.jsonl (9 files); matches protocol shared_casefolded=0.",
+   "dev_unchanged": "36 dev seed-42 index records: F1/EM/recall/selected_edges/hop_f1/support identical to the Phase-1 aggregation; only query_ms latency fields differ (re-run on a loaded laptop)."
+  }
+ }
+}
