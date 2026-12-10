@@ -77,8 +77,12 @@ def gemini_chat(key, prompt, retries=HTTP_RETRIES):
                                        sleep_s=delay)), flush=True)
                 time.sleep(delay)
                 continue
-            raise
-    raise RuntimeError('Gemini: exhausted retries')
+            # Transient exhaustion (503 high-demand storms): return None so the
+            # caller skips this community and moves on instead of crashing the
+            # whole run. Restarting the script retries the skipped community
+            # (existing reports are skipped), so nothing is lost.
+            print(json.dumps(dict(event='transient_exhausted', detail=str(error)[:200])), flush=True)
+            return None
 
 
 def main():
@@ -130,6 +134,9 @@ def main():
         for gen_attempt in range(GEN_ATTEMPTS):
             started = time.perf_counter()
             result = gemini_chat(key, prompt)
+            if result is None:
+                print(json.dumps(dict(event='report_failed_transient', community=cid, attempt=gen_attempt + 1)), flush=True)
+                continue
             choice = result['choices'][0]
             content = choice['message']['content']
             if str(choice.get('finish_reason', '')).upper() == 'MAX_TOKENS':
