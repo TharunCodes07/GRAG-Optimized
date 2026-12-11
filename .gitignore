@@ -59,3 +59,5 @@ node_modules/
 
 # Isolated official Microsoft GraphRAG baseline environment
 /.venv-msgraphrag/
+scripts/tmp_build_driver.py
+tmp/build_*.log
