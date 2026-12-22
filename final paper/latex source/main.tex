@@ -1,0 +1,347 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{cite,amsmath,amssymb,booktabs,array,graphicx,xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{algorithm,algorithmic}
+\usepackage{balance}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={CapsulePath: Bounded Evidence Retrieval for Efficient Multi-Hop Graph Question Answering},
+pdfauthor={Author One; Author Two; Author Three; Author Four; Author Five},
+pdfsubject={Bounded graph evidence acquisition and staged component ablation on MetaQA},
+pdfkeywords={GraphRAG, multi-hop question answering, capsules, bounded retrieval, MetaQA}}
+\definecolor{capblue}{RGB}{35,76,112}
+\definecolor{capteal}{RGB}{23,109,98}
+\definecolor{capgray}{RGB}{85,94,105}
+\tikzset{flow/.style={-{Stealth[length=1.7mm]},draw=capgray,line width=.65pt},
+box/.style={draw=capblue,fill=capblue!4,rounded corners=2pt,align=center,font=\footnotesize,inner sep=5pt,minimum height=10mm},
+entity/.style={circle,draw=capblue,fill=white,minimum size=6mm,inner sep=1pt,font=\footnotesize},
+stage/.style={font=\scriptsize\bfseries,text=capblue,anchor=west}}
+\newcommand{\note}[1]{\par\smallskip{\footnotesize\raggedright #1\par}}
+\newcommand{\sys}{CapsulePath}
+\newcommand{\KB}{\mathcal G}
+\setlength{\emergencystretch}{1em}
+
+\title{CapsulePath: Bounded Evidence Retrieval for\\Efficient Multi-Hop Graph Question Answering}
+\author{\IEEEauthorblockN{Author One, Author Two, Author Three, Author Four, and Author Five}
+\IEEEauthorblockA{{[Department], [Institution]}\\{[City], [Country]}\\{[Author email addresses]}}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Multi-hop graph question answering faces a coupled problem: broad neighborhood expansion increases query-time work, while finite context packing can discard the intermediate facts needed for an answer. We present CapsulePath, an architecture that moves graph organization and coverage repair offline and bounds online evidence acquisition through reusable graph capsules. A query retrieves at most 64 capsules, follows a predicted directed relation sequence with guarded frontiers, and packs complete path witnesses rather than entire subgraphs. Diversified capsule postings reduce redundant evidence; a bounded boundary extension repairs facts absent from the original capsule inventory. On a matched 300-question MetaQA panel, the final variant achieves 89.41\% overall answer-set F1 and 87.82\% three-hop F1. Median retrieval-plus-shared-reader latency is 15.64\,ms versus 84.19\,ms for an explicitly indexed three-hop extension of Microsoft GraphRAG local search. A separate 500-question three-hop cohort yields 86.83\% F1, with a 95\% bootstrap interval of [84.14\%, 89.40\%]. Staged development ablations isolate path packing, frontier lookup, posting diversity, and coverage repair. The measurements exclude planner inference and final answer generation; the comparison concerns explicit evidence, not Microsoft's native generated answers.
+\end{abstract}
+
+\begin{IEEEkeywords}
+graph retrieval, multi-hop question answering, graph capsules, bounded search, evidence packing, MetaQA
+\end{IEEEkeywords}
+
+\section{Introduction}
+Retrieval-augmented generation grounds predictions in external knowledge rather than relying only on model parameters \cite{lewis}. In graph question answering, the useful evidence is often a relation chain: the answer depends on connecting a mentioned entity to intermediate entities before reaching the target. A retriever can return many relevant facts and still omit the one edge needed to complete that chain. Consequently, retrieval breadth and answerability are related but distinct objectives.
+
+Expanding a neighborhood to depth $h$ can expose a number of walk prefixes proportional to $\sum_{j=1}^{h}b^j$ under a branching factor $b>1$. Deduplication limits distinct entities to the finite graph, but hubs and repeated intermediate neighborhoods can still make candidate acquisition and ranking expensive. A context ceiling adds another constraint. Even when expansion discovers a needed path, a subsequent ranking or truncation step may discard its middle edge. Increasing search depth therefore need not increase the amount of \emph{usable} multi-hop evidence delivered to a reader.
+
+Microsoft GraphRAG addresses graph-based retrieval through entity, relationship, text-unit, and community-report representations \cite{graphrag,mslocal}. Its local search supports entity-centered reasoning, whereas the original GraphRAG study emphasizes global summarization. We do not assume that GraphRAG is useful only for global questions. Instead, we investigate a specific architectural question: can a bounded capsule interface provide better path evidence at lower query-stage cost than the tested local-search policy with explicit neighborhood expansion?
+
+Our answer is to separate offline \emph{coverage} from online \emph{acquisition}. Offline, bounded overlapping subgraphs retain original fact identities and are indexed by entity and directed relation. A small construction-time extension represents facts omitted by the initial build. Online, a predicted relation sequence selects capsule postings at intermediate frontiers. The retriever opens a bounded number of capsules, retains complete path witnesses under a token budget, and exposes only those facts to a fixed reader. It does not walk an unrestricted knowledge-graph adjacency during capsule acquisition.
+
+The resulting architecture, \sys, addresses both uncontrolled neighborhood growth and path fragmentation. It does not eliminate graph storage costs: overlap and auxiliary indexes explicitly move work and memory to preparation. Nor does it make every part of the question-answering pipeline constant-time. Initial seed ranking and the shared planner/reader remain separate costs. We state those boundaries because a bounded traversal policy is useful only when its cost claims match the implementation.
+
+Our contributions are:
+\begin{enumerate}
+\item A capsule-based evidence interface with explicit limits on admissions, frontier width, witness retention, edge inspections, and context size, together with fact-level provenance and budget-preserving fallback.
+\item A staged component study that identifies two delivery failures---packing loss and capsule-coverage loss---and evaluates path packing, frontier acquisition, diversified postings, and bounded offline coverage repair.
+\item A matched comparison with three indexed hop-expansion settings of GraphRAG local search, followed by a separately selected 500-question confirmation cohort and a reproducibility audit of recorded evidence.
+\end{enumerate}
+
+\section{Background and Related Work}
+\subsection{Graph Retrieval and Structured Reasoning}
+RAG combines parametric models with retrieved nonparametric evidence \cite{lewis}. Graph retrieval changes the retrieval unit from independent text passages to entities, facts, paths, or connected subgraphs. MetaQA supplies a movie knowledge graph and one-, two-, and three-hop questions, making relation composition directly observable \cite{metaqa,metaqarepo}. This setting is narrower than arbitrary document QA: the graph is given, entities are explicitly mentioned, and answer sets can be evaluated without an open-ended answer generator.
+
+GraphRAG uses graph structure and pregenerated community information to support corpus-level summarization \cite{graphrag}. Its local-search implementation combines graph tables with associated text \cite{mslocal}; the supported custom-graph interface makes a shared native graph possible \cite{msbyog}. Our experiments use local-context construction, not the global summarization procedure or DRIFT search. The three hop settings below are experimental extensions, not native GraphRAG configuration options.
+
+SimGRAG translates a query into a graph pattern and retrieves structurally aligned subgraphs \cite{simgrag}. G-Retriever formulates evidence selection on textual graphs using prize-collecting Steiner trees \cite{gretriever}. These works motivate structure-aware retrieval, but their models, tasks, outputs, and reported metrics differ from ours. We therefore discuss them as related approaches rather than importing their published accuracies into our comparison table. \sys\ instead studies an explicit capsule admission boundary, a fixed learned relation plan, and complete-witness delivery.
+
+\subsection{Coverage and Query-Time Budgeting}
+There are two coverage questions. \emph{Inventory coverage} asks whether a fact occurs anywhere in stored capsules. \emph{Acquisition coverage} asks whether query-time choices open a capsule containing the fact when it is needed. Complete-witness packing adds a third question: whether the final evidence retains every edge of an acquired route. The proposed components target these mechanisms separately. Diversified postings use greedy marginal set coverage, following a standard coverage principle \cite{nemhauser}; the contribution is its integration with bounded directed capsule acquisition, not a new maximum-coverage approximation theorem.
+
+\section{Problem and Design Objectives}
+Let $G=(V,E,\mathcal R)$ be a directed multirelational graph. Each fact $e$ has a stable identifier, endpoints $(u_e,v_e)$, and relation $r_e$. A query identifies a seed $s$ and a predicted sequence
+\begin{equation}
+\hat\pi=((r_1,d_1),\ldots,(r_h,d_h)),\quad h\leq3,
+\end{equation}
+where $d_i\in\{\mathrm{out},\mathrm{in}\}$. The gold question-hop category is a reporting label, not an input to routing. A reader predicts $\hat A=\operatorname{Read}(s,\hat\pi,D,q)$ from delivered facts $D\subseteq E$. Gold answers and annotated relation sequences are unavailable to retrieval.
+
+A capsule $C_i=(V_i,E_i,a_i)$ is a connected reusable subgraph with anchor $a_i$. Capsules may overlap, but fact identity is preserved across copies. The retriever must return a provenance map $p_D:E_D\rightarrow\{i:e\in E_i\}$, with every credited host admitted by that query. Let $t_e$ denote the fixed tokenizer cost of a serialized fact row and $t_0$ the common header cost. Feasible evidence satisfies
+\begin{equation}
+T(D)=t_0+\sum_{e\in D}t_e\leq\tau,\qquad \tau=32{,}000.
+\label{eq:budget}
+\end{equation}
+Deduplication charges a shared fact once, even if several capsules contain it.
+
+The objective is high answer-set accuracy with controlled \emph{query-stage} work. We distinguish this from minimizing total lifetime cost, disk size, or end-to-end neural latency. No FLOP, energy, concurrency, or throughput claim is inferred from the single-query timing study. The practical design goal is a favorable accuracy/latency operating point under an auditable acquisition policy.
+
+\section{CapsulePath Architecture}
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{\input{figures/architecture}}
+\caption{CapsulePath separates offline graph organization from bounded online evidence acquisition. The seed index continues to rank the original capsules; selected IDs resolve to versioned payloads. The offline metadata supplies scoped buckets and diversified posting IDs to the frontier stage. Online capsule routing accesses admitted payloads and delivers complete path evidence to the fixed reader.}
+\label{fig:architecture}
+\end{figure*}
+
+\subsection{Base Capsules and Seed Index}
+The base graph is partitioned into bounded connected regions. Anchor selection favors betweenness and coverage; balanced growth retains directed typed facts while permitting controlled boundary overlap. We freeze the existing depth-five build with 900-node and 3,200-edge caps and a boundary allowance of 270 nodes. It contains 3,553 capsules, 2,909,763 edge memberships, and all 40,124 graph nodes. Its union represents 130,778 of 134,741 facts (97.06\%). This overlap is deliberate reuse, not graph compression.
+
+An entity-to-capsule inverted index and capsule supergraph provide the initial ordered pool of 32 IDs. The unchanged exact-seed routine scores incident coverage and proximity over seed memberships and supergraph neighbors; semantic query embeddings are disabled for the capsule experiments. The seed index always sees the original payloads, including in the repaired variant. This holds the initial pool policy fixed and prevents new boundary vertices from silently changing seed ranking.
+
+\subsection{Scoped Buckets and Diversified Postings}
+For each capsule we precompute directed buckets indexed by $(v,r,d)$. A posting stores capsule IDs, never a union of global neighbor IDs. The count-ranked frontier baseline $B$ retains the four capsules with the most matching incident facts for a key, breaking ties by capsule ID. Such choices can be redundant: a lower-count capsule can contribute the missing branch even when the current frontier is nonempty.
+
+The diversified variant $D$ considers \emph{all} containing capsules offline. For a key $k=(v,r,d)$, let $E_i(k)$ be its matching facts in capsule $i$. Starting with covered set $S=\varnothing$, each of at most four ranks selects
+\begin{equation}
+i^*=\arg\min_{i\notin P_k}
+\bigl(-|E_i(k)\setminus S|,-|E_i(k)|,i\bigr).
+\label{eq:diverse}
+\end{equation}
+The algorithm appends $i^*$, updates $S$, and stops when the marginal gain is zero. Transient edge sets are discarded after each key; only the ranked ID tuple persists. Rank one agrees with the count-ranked policy on the same build. Fig.~\ref{fig:coverage} illustrates why later choices matter. Changing the tuple changes acquisitions for other keys as well, so a benefit is measured rather than assumed.
+
+\begin{figure}[t]
+\centering\resizebox{\columnwidth}{!}{\input{figures/coverage_example}}
+\caption{Illustrative posting failure, not a dataset example. Two high-count capsules repeat the same $r_2$ facts. A smaller complementary capsule supplies $e_{23}$, which reaches $v_3$ and makes an already available final step usable. A nonempty frontier containing $v_1,v_2$ is therefore insufficient. The two-slot illustration generalizes to the implemented four-slot policy.}
+\label{fig:coverage}
+\end{figure}
+
+\subsection{Offline Boundary Coverage Repair}
+Posting changes cannot retrieve a fact absent from every capsule. The final variant $H$ constructs a bounded extension before any question or plan is loaded. Compute
+\begin{equation}
+M=E\setminus\bigcup_i E_i.
+\end{equation}
+For each missing fact, create source/out and target/in requests, then group requests by directed key. Process groups in descending size, followed by node, relation, and direction for deterministic ties. A host must contain the request node in its \emph{original} payload. Hosts are ranked by original matching incidence, original total node incidence, smaller original capsule size, and ID. The first host able to accept the entire group receives it; otherwise the group is logged as unplaced.
+
+Each host may add at most 64 facts and 64 vertices, while remaining below 900 vertices and 3,200 facts. Every new vertex is counted conservatively as boundary. Thus the boundary cap changes from 270 to 334, and a payload may extend at most one edge beyond its original radius. Newly added vertices never become host-selection anchors, preventing chains of construction-time extension. Every added edge touches an original host vertex, so the operation does not introduce a detached component.
+
+A missing fact enters at most two hosts, one per orientation, giving an added-membership ceiling of $2|M|=7{,}926$ on this graph. Actual placement adds 7,820 memberships across 1,455 hosts and represents all 3,963 missing facts. The increase over base memberships is 0.2688\%. A canonical manifest records original and derived hashes, added vertices/facts, placements, unplaced groups, and limits. Immutable payload views are assembled from the manifest, then their scoped buckets and diverse postings are rebuilt. The offline global fact map and placement tables are not serving inputs. $H$ is explicitly a \emph{new construction and delivery variant}, not the unchanged depth-five build.
+
+\subsection{Bounded Frontier Acquisition}
+The online procedure is summarized in Algorithm~\ref{alg:query}. A query starts with the base index's 32 IDs and follows only the predicted directed sequence during acquisition. Before step two, it requests posting ranks one through four, visiting all current nodes in sorted order at one rank before advancing to the next. Before step three, it requests rank one. Duplicate admissions do not consume extra slots. The total additional allowance is 32 distinct IDs; reaching that allowance is recorded as saturation, separate from a guard failure.
+
+Opening an ID exposes only that capsule's scoped buckets for relations needed by the plan. Augmented payloads are used only by $H$ on multi-step attempts. New capsules do not trigger a replay of earlier steps. This restriction prevents a later lookup from retrospectively granting earlier reachability. Null and one-step plans use the unchanged base policy directly.
+
+The frontier retains at most two witnesses per endpoint with distinct last edges. Nodes and matching edges are processed in deterministic order; an edge may not repeat within a witness. Guards are checked before exceeding frontier, inspection, capsule, or membership limits. On a hard trip, partial route results are discarded. A fallback packs whole capsules from the original initial pool, with all attempted routing work charged to the query. The fallback never obtains an unadmitted global fact.
+
+\begin{algorithm}[t]
+\caption{Budgeted capsule-path evidence retrieval}
+\label{alg:query}
+\begin{algorithmic}[1]
+\REQUIRE Seed $s$, predicted $\hat\pi$, base index, scoped metadata
+\STATE $P\gets\operatorname{Route}_{32}(s)$
+\IF{$\hat\pi$ is null or $|\hat\pi|=1$}
+ \STATE \textbf{return} $\operatorname{PackWhole}(P,\tau)$
+\ENDIF
+\STATE $A\gets\operatorname{Open}(P)$; $F\gets\{s:[()]\}$
+\FOR{$j=1,\ldots,|\hat\pi|$}
+ \IF{$j>1$}
+  \STATE $k\gets4$ if $j=2$, otherwise $k\gets1$
+  \STATE $A\gets\operatorname{AdmitRoundRobin}(A,F,\hat\pi_j,k)$
+ \ENDIF
+ \STATE $F\gets\operatorname{Advance}(F,A,\hat\pi_j)$
+ \IF{any acquisition guard trips}
+  \STATE \textbf{return} $\operatorname{PackWhole}(P,\tau)$
+ \ENDIF
+\ENDFOR
+\STATE $D\gets\operatorname{PackComplete}(F\setminus\{s\},\tau)$
+\STATE \textbf{return} $D$ if nonempty; otherwise $\operatorname{PackWhole}(P,\tau)$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Complete-Witness Packing and Shared Reading}
+Whole-capsule packing can spend most of the budget on facts unrelated to the current route. Path packing instead considers complete terminal witnesses. It offers one witness per endpoint before second witnesses, ordered by standalone unique-fact cost, endpoint ID, and edge-ID sequence. A witness is accepted only when its entire missing portion fits Eq.~\ref{eq:budget}; shared facts are charged once. An expensive witness may be skipped while later feasible witnesses are still considered. Dangling prefixes are never emitted as complete evidence.
+
+If no complete non-seed path survives or fits, the retriever uses the original whole-capsule fallback. The unchanged lexical-beam reader is invoked once over the delivered set. It follows the predicted sequence and may repair a dead step from delivered relation options; routing itself performs no lexical repair. A null plan uses the reader's existing graceful fallback. Although the reader can recombine delivered facts, it cannot obtain credit from an undelivered fact or community-report paraphrase. Each delivered fact records its admitted host, payload version, and base/added status.
+
+\subsection{Resource Bound and Its Scope}
+Table~\ref{tab:limits} gives the enforced acquisition limits. Let $K$ be total admissions, $m$ the maximum facts per payload, $W$ frontier width, $L$ witnesses per endpoint, and $I$ the inspection guard. At most $A=Km$ edge memberships are opened. A conservative implementation-level acquisition bound is
+\begin{equation}
+\begin{split}
+T_{\rm acq}=O\bigl(&R_{\rm seed}(G,s)+A\log A+I\\
+&+LW h\log(LW)\bigr),
+\end{split}
+\label{eq:complexity}
+\end{equation}
+where $R_{\rm seed}$ is the unchanged initial-index work. The sorting term accounts for bucket/edge ordering rather than incorrectly treating the inspection counter as a bound on all operations. Directed bucket entries are at most twice the opened memberships. Terminal packing considers at most $LW$ retained paths, each at most $h$ edges. This bounds the acquired search space without asserting that all relevant answers will fit or survive.
+
+\begin{table}[t]
+\caption{Online acquisition limits (shared by $B,D,H$).}
+\label{tab:limits}\centering\footnotesize
+\begin{tabular}{lr}\toprule
+Resource & Limit\\\midrule
+Predicted steps & 3\\
+Initial / additional capsules & 32 / 32\\
+Facts / vertices per payload & 3,200 / 900\\
+Opened edge memberships & 204,800\\
+Frontier nodes / witnesses per node & 128 / 2\\
+Matching edge--witness inspections & 40,000\\
+Step-two / step-three posting requests & 512 / 128\\
+Evidence tokens, including header & 32,000\\\bottomrule
+\end{tabular}
+\note{Seed ranking is separate: this fixed build has at most 3,505 capsule memberships per node and supergraph degree 854.}
+\end{table}
+
+The initial routine still scans seed memberships and pushes supergraph neighbors. Thus Eq.~\ref{eq:complexity} is not a graph-size-independent bound on the complete pipeline. Planner inference, shared-reader implementation, and offline index size also remain separate. The formal claim is that admitted-capsule expansion replaces an uncontrolled online neighborhood search with explicit budgets and a checked failure path.
+
+\section{Experimental Protocol}
+\subsection{Data, Planner, and Metrics}
+The native MetaQA graph has 40,124 entities and 134,741 directed facts. We use vanilla questions \cite{metaqarepo}. A 300-question development panel contains 100 questions per hop. The matched historical test panel also has 100 per hop. Its cases appeared in earlier project work, so it is a regression panel rather than an untouched holdout.
+
+All methods share frozen cap-24 relation choices from the existing local LAYA planner, based on a ModernBERT-large encoder \cite{modernbert}. The planner ranks schema-valid candidate sequences, not answer endpoints; it explores at most 256 schema states. No planner training or reader change is introduced in this study. For new questions, a private copy of the local checkpoint, encoder, and tokenizer is hashed, repaired only within that copy if required by the loader, and run in CUDA BF16 evaluation mode. The inference implementation reproduces all 300 cached development choices, including 15 nulls, before confirmation inference is permitted.
+
+For each question, precision and recall compare the predicted and gold normalized entity sets. We report macro question F1 and exact match (EM), with overall scores averaging the balanced panel. F1 is not the fraction of questions answered completely: partial answer sets can receive nonzero F1 while failing EM. Gold relation annotations enter only offline diagnostic grouping and post-retrieval scoring, never capsule selection or serving metadata.
+
+\subsection{Microsoft Hop-Expansion Comparator}
+The installed GraphRAG 3.3.0 local-context builder has no native maximum-hop switch. We therefore define and label MS--BFS$_h$ for fixed $h\in\{1,2,3\}$. Starting from the same exact seed as capsules, it expands undirected entity layers through distance $h-1$; the builder's incident relationships and sources then provide candidates reaching the $h$th edge. Layer order is stable and uses neither gold hop nor gold relation filters. Every setting is evaluated on \emph{all} three question types.
+
+The shared graph is exported through the custom-graph interface \cite{msbyog}. Context allocation is 50\% sources, 10\% community reports, and 40\% local tables within the same 32k ceiling. The comparator uses equivalent indexed source lookup and linear mutual-link counting to avoid repeatedly scanning unrelated graph relationships. It preserves the tested ordering, tie rules, ranking, truncation, and context serialization. Eight unit checks and 18 real-graph public-builder comparisons validate parity, including token truncation. Temporary relationship attributes are reset between queries to avoid order-dependent state leaking into later contexts.
+
+This is a strengthened, explicit extension baseline, not an unmodified native multi-hop mode. We retain the community/report context policy, but the shared reader scores only explicit delivered facts. Evidence available solely as report prose is not credited. Native answer generation, DRIFT, global search, and other tuned GraphRAG configurations are outside the comparison. Capsule retrieval also has access to a predicted plan that the BFS comparator does not use; the main table evaluates the resulting architectures and does not isolate capsules alone from plan-aware selection.
+
+\subsection{Timing and Selection Discipline}
+Measurements use an Intel Core i7-13650HX (14 cores, 20 logical processors), Windows 11, Python 3.12.16, and warm single-process execution. Planner confirmation inference uses an NVIDIA RTX 4050 Laptop GPU. Query-stage timing includes routing, lookups, admission, path enumeration, packing, provenance construction, attempted work, fallback, and one reader call. Loading, offline builds, scoring, proof hashing, diagnostic candidate unions, and final answer generation are excluded. Planner inference is reported separately rather than hidden inside a retrieval number.
+
+Within each development round, all variants run three measured passes with rotating method order and fixed question order. Evidence and prediction hashes must match across repeats. Selection uses the median of pass-level p50 and p95 latencies. Round I compares $C,P,B$; Round II compares $B,D,H$. The common $B$ accuracy reproduces exactly across rounds. Absolute latency differences between rounds are not attributed causally to a component.
+
+Round I requires three-hop F1 at least 65\%, no loss in overall F1/EM, at most 0.5 percentage-point short-hop loss, zero development guard/audit/reader violations, and specified p50/p95 limits relative to $C$. Round II requires at least one percentage point of three-hop improvement over $B$, preserved overall F1/EM, at most 0.5-point short-hop loss, exact null/one-step parity, and p50 no greater than $1.20B$ and p95 no greater than $\min(1.25B,50\,\mathrm{ms})$. Both rounds freeze unrounded metrics, code/input hashes, and the deterministic choice rule before the corresponding test read. If both Round II challengers pass, $H$ is selected only when it improves three-hop F1 over $D$ by at least one point; otherwise $D$ is preferred. No test-driven reselection follows.
+
+\subsection{Separate 500-Question Confirmation}
+After the Round II lock, an identity-only inventory scans 6,890 historical sources across available project worktrees. It records 39,757 excluded identities and 376,081 normalized texts, including checks against all 368,420 vanilla train/dev rows. Missing/unlogged history cannot be ruled out. We therefore call the cohort \emph{disjoint from documented history only}, not a guaranteed untouched holdout.
+
+Candidates are physical-line identities from the official vanilla three-hop test file. Normalization applies Unicode NFKC, case folding, and whitespace collapse while preserving bracket contents. Known identities, matching historical questions, and all vanilla train/dev question texts are excluded. Duplicate normalized questions retain the lowest physical line. The 12,982 eligible identities are ordered by the raw SHA-256 digest of a fixed study string concatenated with the ID; the first 500 are taken without entity, answer-count, plan, or coverage filters. The cohort is never redrawn.
+
+Cohort identities and all planner predictions are persisted before viewing the new regression result. All evidence and reader outputs are then hashed before official answers are joined by physical line. Nulls, dead routes, and guard fallbacks remain in the denominator. The confirmation runs independently of regression outcome and is never pooled with the 300-question panel. Paired percentile bootstrap intervals use 10,000 question resamples; regression overall intervals resample within hops. Repeated entities and templates may make these question-level intervals optimistic.
+
+\section{Results and Ablation Study}
+\subsection{Matched Accuracy and Query-Stage Latency}
+\begin{table*}[t]
+\caption{Matched historical regression panel: 300 questions, 100 per hop. F1 and EM are percentages; latencies are milliseconds for retrieval plus the shared reader. All methods use the same 32k-token ceiling.}
+\label{tab:matched}\centering\small
+\setlength{\tabcolsep}{8pt}
+\begin{tabular}{lrrrrrrr}\toprule
+Method & 1-hop F1 & 2-hop F1 & 3-hop F1 & Overall F1 & EM & p50 & p95\\\midrule
+\csname @@input\endcsname tables/matched_rows.tex
+\bottomrule\end{tabular}
+\note{MS--BFS rows are indexed extensions of Microsoft GraphRAG local search, not native generated-answer results. $B/H$ latencies use their same-run paired comparison; $C$ uses the earlier paired control. Microsoft timings come from the audited fixed-depth matrix. Planner inference and offline preparation are excluded.}
+\end{table*}
+
+Table~\ref{tab:matched} shows why question depth and search depth must be reported separately. MS--BFS$_1$ is fastest overall at 4.82\,ms but cannot supply most two- or three-hop paths. Its nonzero three-hop F1 is possible because F1 permits partial overlap and the shared reader may follow an imperfect shorter plan; it does not demonstrate recovery of complete three-hop evidence. Increasing the fixed search limit to three raises three-hop F1 to 26.40\%, with overall F1 68.12\% and p50/p95 latency 84.19/500.41\,ms.
+
+The final $H$ configuration reaches 89.41\% overall F1, 77.33\% EM, and 87.82\% three-hop F1 at 15.64/29.85\,ms p50/p95. The median ratio against MS--BFS$_3$ is 5.38$\times$ for the measured stage. Compared with the paired $B$ incumbent, the three-hop gain is 7.89 points (95\% paired interval [4.41,12.14]); overall F1 increases by 3.89 points [2.40,5.63]. $B/H$ median times are 16.05 and 15.64\,ms, so the coverage improvement is approximately latency-neutral at this operating point, rather than another large speedup over $B$.
+
+The result is not uniform dominance. One-hop F1 remains 82.55\%, below the 86.17\% of MS--BFS$_1$, and the latter is substantially faster on shallow retrieval. Two-hop F1 reaches 97.85\%, versus 92.88\% for MS--BFS$_2$. The architecture is most beneficial when path continuity and multi-hop coverage dominate the evidence problem.
+
+\subsection{Component Ablations}
+\begin{table*}[t]
+\caption{Staged development ablation, 300 questions per variant. Each stage uses three rotating measured passes; timing is the median of pass-level percentiles. Round I isolates path packing and frontier acquisition; Round II isolates posting diversity and offline repair. These are nested ablations, not a complete factorial design.}
+\label{tab:ablation}\centering\small
+\setlength{\tabcolsep}{8pt}
+\begin{tabular}{ccrrrrrrr}\toprule
+Round & Variant & 1-hop F1 & 2-hop F1 & 3-hop F1 & Overall F1 & EM & p50 & p95\\\midrule
+\csname @@input\endcsname tables/ablation_rows.tex
+\bottomrule\end{tabular}
+\note{$C$: whole-capsule packing. $P$: complete paths from the same initial pool. $B$: $P$ plus bounded frontier lookup. $D$: $B$ with diverse postings. $H$: $D$ with bounded offline boundary repair. Planner, reader, base seed ordering, token ceiling, and online limits remain fixed; $H$ changes the stored payload inventory.}
+\end{table*}
+
+\begin{figure}[t]
+\centering\resizebox{\columnwidth}{!}{\input{figures/ablation}}
+\caption{Three-hop development F1 across the nested component study. The $B$ accuracy is reproduced in both rounds. The bars show sequential component additions; they do not estimate independent effects or interactions.}
+\label{fig:ablation}
+\end{figure}
+
+\textit{Path packing, $C\rightarrow P$.} With the identical initial top-32 pool, complete-witness packing raises three-hop development F1 from 50.49\% to 65.16\%. The 14.67-point gain isolates a delivery policy change: it introduces neither additional capsule candidates nor a new reader. Packing entire subgraphs can exhaust the budget before retaining the few edges needed to connect the answer. This experiment supports selecting coherent witness evidence rather than treating every capsule as an indivisible context unit.
+
+\textit{Frontier acquisition, $P\rightarrow B$.} Acquiring additional capsule IDs at intermediate nodes raises three-hop F1 by 18.73 points to 83.90\%. The lookup triggers even when the frontier is nonempty, targeting missing branches rather than only total route failure. The fixed token ceiling and complete-witness policy remain unchanged. Both $P$ and $B$ pass the Round I gates, and the frozen rule selects $B$ before its test read.
+
+\textit{Posting diversity, $B\rightarrow D$.} In Round II, diversity increases three-hop F1 from 83.90\% to 85.53\%, a 1.64-point gain. An offline diagnostic found useful facts below the original top four on all 44 incomplete second-step occurrences. The score increase is smaller than that diagnostic opportunity because acquisition remains bounded, ranks can affect other keys, and final reading can introduce or remove partial credit. The measured result, rather than the existence of omitted facts, establishes the gain.
+
+\textit{Inventory repair, $D\rightarrow H$.} The final construction raises three-hop F1 by another 6.72 points to 92.26\%. Seven matching development plans had no complete route anywhere in the old capsule union; they cannot be solved by a different posting order alone. Repair also supplies missing branches for already nonempty routes. It covers all omitted facts in this build using only 0.2688\% additional memberships. This result attributes the incremental gain to the repaired inventory \emph{under the diversified policy}; it does not estimate an independent repair effect without $D$.
+
+The staged ablation thus explains the design progression without conflating it with model training. Both challengers pass the Round II gates; the selected $H$ exceeds $D$ by more than one point. Null and one-step behavior is identical to $B$. All 900 variant/question pairs are deterministic across the three passes, and development has no budget, provenance, guard, or reader-overflow violation.
+
+\subsection{Breadth, Delivered Evidence, and Offline Cost}
+\begin{table}[t]
+\caption{Evidence-size diagnostics on the 300-question panel (means per question). Counts are distinct facts, not CPU operations.}
+\label{tab:evidence}\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrr}\toprule
+Method & Candidate facts & Delivered facts & Tokens\\\midrule
+\csname @@input\endcsname tables/evidence_rows.tex
+\bottomrule\end{tabular}
+\note{MS candidates are the expanded incident-fact union; capsule candidates are the admitted payload union. They describe different acquisition interfaces and must not be interpreted as identical work counters.}
+\end{table}
+
+Table~\ref{tab:evidence} separates candidate breadth from final context size. The Microsoft candidate union grows from approximately nine facts at depth one to 19,868 at depth three. A finite context still delivers only a subset of that union. Capsules also have overlapping candidate facts, but the final interface packs complete witnesses. Consequently, a larger offline inventory need not mean a larger query context or higher median latency. The bounded policy controls which payloads are opened rather than claiming that its candidate union is always the smallest.
+
+\begin{table}[t]
+\caption{Fresh-process preparation of deployable variants. These costs are excluded from query latency.}
+\label{tab:offline}\centering\footnotesize
+\begin{tabular}{crrr}\toprule
+Variant & Time (s) & Peak RSS (MiB) & Auxiliary delta (MiB)\\\midrule
+\csname @@input\endcsname tables/preparation_rows.tex
+\bottomrule\end{tabular}
+\note{Working-set deltas include allocator effects; they are not serialized index sizes. The combined experimental harness peaks at 2,659 MiB.}
+\end{table}
+
+Table~\ref{tab:offline} makes the trade-off explicit. Final $H$ preparation takes 70.34\,s with 2,197\,MiB process peak, versus 25.06\,s and 1,627\,MiB for $B$. These figures include loading, base indexing, and auxiliary construction for the corresponding deployable process, not the original capsule-build algorithm's entire historical cost. The base build itself contains 2.91 million memberships for 134,741 unique KB facts. Thus the architecture amortizes computation across queries and accepts replicated storage; it is not a general storage-reduction technique.
+
+\subsection{Confirmation Beyond the Historical Panel}
+\begin{table}[t]
+\caption{Separate three-hop confirmation: 500 questions per method. F1/EM and bootstrap intervals are percentages; latency is in ms.}
+\label{tab:confirmation}\centering\footnotesize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{crrrrr}\toprule
+Method & F1 & F1 95\% interval & EM & p50 & p95\\\midrule
+\csname @@input\endcsname tables/confirmation_rows.tex
+\bottomrule\end{tabular}
+\note{Disjoint from documented history only. $B$'s interval is recomputed from the frozen per-question results using the same percentile-bootstrap procedure. No Microsoft result is inferred on this new cohort.}
+\end{table}
+
+On the separately fixed cohort, $H$ obtains 86.83\% three-hop F1 and 68.20\% EM, compared with 78.55\% and 48.80\% for $B$ (Table~\ref{tab:confirmation}). The paired F1 gain is 8.28 points, with 95\% interval [6.46,10.25]. The $H$ F1 interval is [84.14,89.40], so both the point estimate and its interval lower endpoint exceed the prespecified 75\% engineering target. Fig.~\ref{fig:confirmation} shows the target relative to the measured result; it is not a guarantee for every query class or population.
+
+\begin{figure}[t]
+\centering\resizebox{.96\columnwidth}{!}{\input{figures/confirmation}}
+\caption{Separate 500-question three-hop confirmation. The point for $B$ provides the paired reference; the line for $H$ is its 95\% question-bootstrap interval. The cohort is not pooled with the historical panel.}
+\label{fig:confirmation}
+\end{figure}
+
+All 50 null plans remain included. Each method encounters one frontier guard trip and uses the unchanged base fallback; attempted work remains timed. There are no token-budget or provenance violations and no reader overflows. The fallback is therefore an exercised part of the architecture, not an untested promise. Confirmation p50/p95 is 17.42/29.96\,ms for $H$ and 17.71/33.65\,ms for $B$. Generating the 500 frozen planner choices takes 39.04\,s separately; combining this total with a retrieval percentile would not constitute an end-to-end latency measurement.
+
+\subsection{Evidence Integrity and Reproducibility}
+\balance
+The implementation passes 54 tests covering posting diversity, capacity limits, directed paths, complete-witness costs, deterministic ties, versioned provenance, fallbacks, selection locks, history extraction, and cohort ordering. Independent reconstruction checks 2,500 saved proof records and 1,924,707 named edge/host pairs across development and test stages, including 604 added-edge proofs. The largest context is 31,999 tokens and the largest opened evidence set is 88,269 memberships, below the declared ceilings. The audit distinguishes enforced guard trips from invalid evidence or overflow.
+
+The experiment manifests contain hashes for frozen inputs, code, predictions, and outputs. Independent verification checks all 67 run-artifact hashes, preserves earlier source snapshots, reproduces $B$ on the historical panel, and reconstructs the deterministic 500-question selection and train/dev exclusions. The manuscript tables are generated from those frozen records. Build scripts, figure sources, and a compact result ledger accompany the paper; raw datasets and model weights are not embedded in the manuscript source archive.
+
+\section{Discussion and Limitations}
+The evidence supports \sys\ as a bounded acquisition architecture for structured multi-hop QA. The mechanism is more specific than replacing an LLM with a faster reader: planner and reader are held fixed through the ablations. Path packing prevents context fragmentation, frontier acquisition recovers useful intermediate branches, diversity reduces redundant postings, and offline repair addresses facts that no query policy could otherwise acquire. The gains are conditional on this combination and its stored evidence.
+
+Several limits constrain the claim. The native KB and exact seed linking bypass extraction and entity-resolution errors in document collections. The graph and language domain are fixed, and the small balanced panels do not establish full-benchmark state of the art. Development questions were reused across research rounds; the 500-question cohort excludes documented use but cannot certify absence from unavailable histories. Template/entity dependence limits the interpretation of simple question bootstrap intervals.
+
+The Microsoft comparator is an indexed, hop-expanded local-search extension with a shared symbolic reader. It excludes native generative synthesis and evaluates only explicit facts, while capsules exploit predicted plans during retrieval. Therefore neither the 5.38$\times$ ratio nor the F1 gap is a general claim about all Microsoft GraphRAG modes. Equally, low measured query latency does not establish lower FLOPs or energy. Cold starts, concurrent load, update maintenance, full-pipeline latency, larger graphs, and ambiguous linking remain unmeasured.
+
+Finally, acquisition caps can discard correct routes, as the confirmation guard trips demonstrate. The seed-index term is still graph-dependent, and the stored overlap is substantial. Future work should test scaling and update amortization, compare plan-aware baselines under identical access to the planner, and measure joint planner/retriever/answer-generation costs. These studies are needed before extrapolating the present bounded-retrieval result to general deployment.
+
+\section{Conclusion}
+We presented \sys, a graph-capsule architecture that shifts graph organization and bounded coverage repair offline, limits online frontier acquisition, and delivers complete path evidence under a fixed token ceiling. Controlled staged ablations raise three-hop development F1 from 50.49\% for whole-capsule delivery to 92.26\% for the final combination without changing planner or reader. The final historical-panel result is 87.82\% three-hop F1 with 15.64\,ms median retrieval-plus-reader time, compared with 26.40\% and 84.19\,ms for the tested indexed three-hop GraphRAG extension. A separately fixed 500-question cohort confirms 86.83\% F1, with a bootstrap lower endpoint above 75\%. The results support explicit acquisition bounds and path-coherent delivery as a useful query-time design, with additional offline preparation and storage as the corresponding cost.
+
+\begin{thebibliography}{10}
+\bibitem{lewis} P. Lewis \emph{et al.}, ``Retrieval-augmented generation for knowledge-intensive NLP tasks,'' in \emph{Advances in Neural Information Processing Systems}, vol. 33, 2020, pp. 9459--9474.
+\bibitem{graphrag} D. Edge \emph{et al.}, ``From local to global: A graph RAG approach to query-focused summarization,'' arXiv:2404.16130, 2024, revised 2025.
+\bibitem{mslocal} Microsoft, ``Local search,'' \emph{GraphRAG Documentation}, accessed Dec. 17, 2026. [Online]. Available: \url{https://microsoft.github.io/graphrag/query/local_search/}
+\bibitem{metaqa} Y. Zhang, H. Dai, Z. Kozareva, A. J. Smola, and L. Song, ``Variational reasoning for question answering with knowledge graph,'' in \emph{Proc. AAAI Conf. Artificial Intelligence}, 2018.
+\bibitem{metaqarepo} Y. Zhang, ``MetaQA: MoviE Text Audio QA,'' dataset repository, accessed Dec. 17, 2026. [Online]. Available: \url{https://github.com/yuyuz/MetaQA}
+\bibitem{msbyog} Microsoft, ``Bring your own graph,'' \emph{GraphRAG Documentation}, accessed Dec. 17, 2026. [Online]. Available: \url{https://microsoft.github.io/graphrag/index/byog/}
+\bibitem{simgrag} Y. Cai, Z. Guo, Y. Pei, W. Bian, and W. Zheng, ``SimGRAG: Leveraging similar subgraphs for knowledge graphs driven retrieval-augmented generation,'' in \emph{Findings of the Association for Computational Linguistics: ACL 2025}, 2025, pp. 3139--3158.
+\bibitem{gretriever} X. He \emph{et al.}, ``G-Retriever: Retrieval-augmented generation for textual graph understanding and question answering,'' in \emph{Advances in Neural Information Processing Systems}, 2024.
+\bibitem{nemhauser} G. L. Nemhauser, L. A. Wolsey, and M. L. Fisher, ``An analysis of approximations for maximizing submodular set functions---I,'' \emph{Mathematical Programming}, vol. 14, pp. 265--294, 1978.
+\bibitem{modernbert} B. Warner \emph{et al.}, ``Smarter, better, faster, longer: A modern bidirectional encoder for fast, memory efficient, and long context finetuning and inference,'' arXiv:2412.13663, 2024.
+\end{thebibliography}
+\end{document}

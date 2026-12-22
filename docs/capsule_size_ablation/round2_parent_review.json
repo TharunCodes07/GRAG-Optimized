@@ -1,0 +1,18 @@
+{
+  "passed": true,
+  "manifest_files": 67,
+  "lock_sha256": "f0d70d4c576db8932a1577f72b676123376befdcb38c3aba9fc0181f2a4934ab",
+  "prior_B_300_predictions_and_proofs_match": true,
+  "cohort_n": 500,
+  "eligible": 12982,
+  "train_dev_exclusion_rows_verified": 368420,
+  "nulls": 50,
+  "H_f1": 0.8682601173774335,
+  "H_f1_ci95": [
+    0.8414376392680294,
+    0.894022243308499
+  ],
+  "all_failures_retained": true,
+  "cohort_label": "disjoint from documented history only",
+  "evidence_hashed_before_scoring": true
+}

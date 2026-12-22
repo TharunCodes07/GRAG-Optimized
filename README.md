@@ -1,5 +1,27 @@
 # Corrected GraphRAG experiment (schema 6)
 
+## Final paper: CapsulePath
+
+The [final eight-page IEEE paper](final%20paper/CapsulePath_IEEE.pdf),
+[editable LaTeX/TikZ source](final%20paper/latex%20source/main.tex), and
+[Overleaf ZIP](final%20paper/CapsulePath_IEEE_Source.zip) report the completed
+MetaQA multi-hop study. The selected coverage-repair variant reaches 87.82%
+three-hop answer-set F1 on the historical regression panel and 86.83% on the
+separate 500-question cohort. Timings cover retrieval plus the shared symbolic
+reader; planner inference and answer generation are excluded.
+
+The [paper reproduction guide](docs/capsulepath_reproduction.md) maps the final
+implementation, staged ablations, Microsoft indexed hop extensions, tests, and
+frozen evidence. All paper-specific code is included alongside the existing
+graph construction, LAYA planner, and shared reader code. Verify the release
+without datasets, model weights, or API access:
+
+```powershell
+python scripts/capsulepath_release.py verify
+# NumPy is required only when regenerating the five paper tables:
+python scripts/capsulepath_release.py verify --tables
+```
+
 The project compares this repository's dense-plus-graph baseline with custom capsule retrieval. This is not a reproduction of Microsoft's GraphRAG implementation.
 
 ## Latest planner-free framework study

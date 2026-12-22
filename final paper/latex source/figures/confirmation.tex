@@ -1,0 +1,14 @@
+\begin{tikzpicture}[x=.14cm,y=1cm]
+\foreach \p in {60,70,75,80,90,100}{\draw[capgray!20] (\p-60,0)--(\p-60,1.65);\node[font=\scriptsize,anchor=north] at (\p-60,-.08){\p};}
+\draw[capgray,dashed] (15,0)--(15,1.75);
+\node[font=\scriptsize,anchor=south] at (15,1.78){75\% target};
+\node[font=\footnotesize,anchor=east] at (-1,1.2){$B$};
+\node[font=\footnotesize,anchor=east] at (-1,.45){$H$};
+\fill[capblue] (18.5505,1.2) circle[x radius=.45,y radius=.055];
+\node[font=\scriptsize,anchor=west] at (19.5,1.25){78.55};
+\draw[capteal,line width=1.3pt] (24.1438,.45)--(29.4022,.45);
+\draw[capteal] (24.1438,.34)--(24.1438,.56) (29.4022,.34)--(29.4022,.56);
+\fill[capteal] (26.826,.45) circle[x radius=.45,y radius=.055];
+\node[font=\scriptsize,anchor=south] at (26.826,.63){86.83 [84.14, 89.40]};
+\node[font=\scriptsize,anchor=north] at (20,-.48){Three-hop answer-set F1 (\%)};
+\end{tikzpicture}

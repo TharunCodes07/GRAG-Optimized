@@ -20,3 +20,9 @@
 
 # Preserve PDF bytes; generated PDFs can otherwise look like text to Git.
 *.pdf binary
+
+# The paper ledger and Overleaf ZIP hash the original source bytes.
+"final paper/**" -text whitespace=cr-at-eol
+# Preserve historical research helpers and the locked design's original formatting.
+scripts/capsulepath_research/** -text whitespace=cr-at-eol,-blank-at-eof
+docs/capsule_size_ablation/astra_3hop_round2_design.md whitespace=-blank-at-eof

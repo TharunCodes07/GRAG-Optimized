@@ -1,0 +1,24 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[stage] at (0,5.0) {OFFLINE: QUESTION-INDEPENDENT ORGANIZATION};
+\node[box,text width=2.0cm] (kb) at (1.2,4.15) {Canonical graph\\original fact IDs};
+\node[box,text width=2.35cm] (caps) at (4.35,4.15) {Bounded overlapping\\base capsules};
+\node[box,text width=2.55cm] (repair) at (7.9,4.15) {Bounded boundary\\coverage repair};
+\node[box,text width=3.65cm] (index) at (12.25,4.15) {Capsule-scoped directed buckets\\diverse capsule-ID postings};
+\draw[flow] (kb.east)--(caps.west);
+\draw[flow] (caps.east)--(repair.west);
+\draw[flow] (repair.east)--(index.west);
+\node[stage] at (0,1.9) {ONLINE};
+\node[box,text width=2.0cm] (query) at (1.2,.95) {Linked seed $s$\\predicted plan $\hat\pi$};
+\node[box,text width=2.35cm] (route) at (4.35,.95) {Frozen seed index\\initial 32 capsules};
+\node[box,text width=2.55cm] (frontier) at (7.9,.95) {Frontier capsule lookup\\at most 32 extra IDs};
+\node[box,text width=2.45cm] (pack) at (11.35,.95) {Complete-path packing\\32k-token ceiling};
+\node[box,text width=2.1cm] (reader) at (14.65,.95) {Restricted shared reader\\answer entities};
+\draw[flow] (query.east)--(route.west);
+\draw[flow] (route.east)--(frontier.west);
+\draw[flow] (frontier.east)--(pack.west);
+\draw[flow] (pack.east)--(reader.west);
+\draw[flow] (caps.south)--node[left,font=\scriptsize,align=right]{unchanged\\seed index} (route.north);
+\draw[flow] (index.south)--(12.25,2.65)--node[above,font=\scriptsize]{payloads and posting IDs}(7.9,2.65)--(frontier.north);
+\node[font=\scriptsize,text=capgray,align=center] at (1.2,-.05) {planner inference excluded\\from retrieval-stage timing};
+\node[font=\scriptsize,text=capgray,align=center] at (10.1,-.05) {No unrestricted KB traversal inside capsule routing.};
+\end{tikzpicture}

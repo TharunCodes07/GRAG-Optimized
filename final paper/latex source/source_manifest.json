@@ -1,0 +1,17 @@
+{
+  "evidence/build_tables.py": "0c8e5d43f0f04322fe5dc284e541552abc6851a11cf63ddb1c277ceb0a4eb410",
+  "evidence/protocol_and_sources.md": "d2002ba0735e52f34da9b7b0bffd2386f22a117dd8d75a12d4578dc6442944ee",
+  "evidence/publication_checks.json": "0d45e6bcd68270dccd0988c7c976f664cd33fca5911d5e5cda62a3cf813d2d96",
+  "evidence/result_ledger.json": "a97ea813d8f5a2705c1faa8bd86169a69fd0864631b163e254bd6ce9105c3668",
+  "figures/ablation.tex": "44ebe75636f110f1b37b54970c22d9be1db04469410d34215cb4beaea6200a24",
+  "figures/architecture.tex": "137f96ea7f81747c1dcadb65c9f56414a298269fc0546cfb2ef402ce9b3c9a8f",
+  "figures/confirmation.tex": "8eb05152ed0eb04b848773b5549e03008201e1e14784adc60455482944ff383b",
+  "figures/coverage_example.tex": "8db633cd4d1a09f2a75dee2338ca2474f8b3f7d859ad3e70a55f187cf442656b",
+  "main.tex": "071d2103df1e7b32ded2f87df8e4dd158ecbcc033020b879c3058824b7a14b1a",
+  "README.md": "d5d20fa8c2c881c69b2b7ee0dfa6e8dae8dc926114d7cdf2afd6004ede924d93",
+  "tables/ablation_rows.tex": "2463ae29cdc3d0d2988e1e8a8d08d6e0d57a881bbde00ef8b15f4cf10fa6bd88",
+  "tables/confirmation_rows.tex": "610f3265c388cfe4ec0697fed7a193ff9659f51f6d8e0d2845a10bd0ad154ba4",
+  "tables/evidence_rows.tex": "8e753c353436ef8c95cebec7f27db21c3adcf90d27e272bcae843fb55dafb1a6",
+  "tables/matched_rows.tex": "99f481383837c8a99083e7d8ea19e5546e572ed0373392857b6fcbfe92fd0c2e",
+  "tables/preparation_rows.tex": "cf42c11b92fca4c826ca95e51b89462a38b7940b51279340f360eaeb823166ac"
+}

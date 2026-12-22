@@ -1,0 +1,12 @@
+\begin{tikzpicture}[x=1cm,y=.045cm]
+\foreach \p in {0,25,50,75,100}{\draw[capgray!20] (.3,\p)--(7.65,\p);\node[font=\scriptsize,anchor=east] at (.15,\p){\p};}
+\foreach \x/\v/\lab in {1/50.4878/C,2.45/65.1614/P,3.9/83.8953/B,5.35/85.5328/D,6.8/92.2576/H}{
+ \fill[capblue!70] (\x-.4,0) rectangle (\x+.4,\v);
+ \node[font=\scriptsize,anchor=south] at (\x,\v+1){\pgfmathprintnumber[fixed,precision=1]{\v}};
+ \node[font=\footnotesize,anchor=north] at (\x,-3){$\lab$};}
+\node[font=\scriptsize,align=center,anchor=north] at (1,-11){whole\\capsules};
+\node[font=\scriptsize,align=center,anchor=north] at (2.45,-11){path\\packing};
+\node[font=\scriptsize,align=center,anchor=north] at (3.9,-11){frontier\\lookup};
+\node[font=\scriptsize,align=center,anchor=north] at (5.35,-11){diverse\\postings};
+\node[font=\scriptsize,align=center,anchor=north] at (6.8,-11){coverage\\repair};
+\end{tikzpicture}

@@ -1,0 +1,18 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[font=\scriptsize\bfseries,anchor=west] at (0,4.15) {Postings for the same frontier key $(u,r_2,\mathrm{out})$};
+\node[box,text width=1.9cm,font=\scriptsize] at (1.25,3.35) {$C_1$: high count\\$\{e_{21},e_{22}\}$};
+\node[box,text width=1.9cm,font=\scriptsize] at (3.85,3.35) {$C_2$: redundant\\$\{e_{21},e_{22}\}$};
+\node[box,text width=1.9cm,font=\scriptsize,draw=capteal,fill=capteal!5] at (6.45,3.35) {$C_3$: complementary\\$\{e_{23}\}$};
+\node[font=\scriptsize,text=capgray,align=center] at (3.85,2.55) {Count-only top two: $C_1,C_2$\qquad Diverse top two: $C_1,C_3$};
+\node[entity] (s) at (.5,1) {$s$};
+\node[entity] (u) at (2.25,1) {$u$};
+\node[entity] (v1) at (4.8,1.9) {$v_1$};
+\node[entity] (v2) at (4.8,1) {$v_2$};
+\node[entity,draw=capteal] (v3) at (4.8,.1) {$v_3$};
+\node[entity,draw=capteal] (a) at (7.15,.1) {$a$};
+\draw[flow] (s)--node[above,font=\scriptsize]{$r_1$}(u);
+\draw[flow] (u)--node[above,sloped,font=\scriptsize]{$e_{21}:r_2$}(v1);
+\draw[flow] (u)--node[above,font=\scriptsize]{$e_{22}:r_2$}(v2);
+\draw[flow,draw=capteal,line width=1pt] (u)--node[below,sloped,font=\scriptsize]{$e_{23}:r_2$}(v3);
+\draw[flow,draw=capteal,line width=1pt] (v3)--node[above,font=\scriptsize]{$r_3$}(a);
+\end{tikzpicture}
